@@ -10,15 +10,16 @@
 # やること:
 #   1. パッチ入り Karukan（karukan-kz-git）が無ければ入れる
 #   2. 公式のシステム辞書に追加の言葉を足して dict.bin を作る（材料が同じなら作り直さない）
-#   3. dict.bin と、ユーザー辞書の txt を ~/.local/share/karukan-im/ に登録する
+#   3. 単語のラティスのデータ lattice.bin と、言葉の組み合わせのデータ colloc.bin を作る（材料が同じなら作り直さない）
+#   4. dict.bin・lattice.bin・colloc.bin と、ユーザー辞書の txt を ~/.local/share/karukan-im/ に登録する
 #      （自分の辞書は 00-KDE-IME.txt という名前のシンボリックリンクにする）
-#   4. 登録した辞書が読めるか確かめて、Fcitx5 を再起動する
+#   5. 登録した辞書が読めるか確かめて、Fcitx5 を再起動する
 set -euo pipefail
 
 say()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m==> 注意:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m==> エラー:\033[0m %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
 
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 readonly HERE
@@ -58,9 +59,9 @@ if (( ${#missing[@]} )); then
 fi
 
 # --- 2. パッチ入り Karukan ----------------------------------------------------
-# このフォルダのパッチは第 KZ_REV 版です。入っている Karukan の版の終わり（…kz9-1 の 9）が
+# このフォルダのパッチは第 KZ_REV 版です。入っている Karukan の版の終わり（…kz11-1 の 11）が
 # 違うときは、--update を付けなくても入れ直します。
-readonly KZ_REV=9
+readonly KZ_REV=11
 installed=$(pacman -Q karukan-kz-git 2>/dev/null || true)
 if (( update )) || [[ $installed != *.kz${KZ_REV}-* ]]; then
     say "パッチ入りの Karukan（パッチ第 ${KZ_REV} 版）を入れます"
@@ -100,7 +101,34 @@ else
     printf '%s\n' "$stamp" > out/dict.stamp
 fi
 
-# --- 4. 登録する ---------------------------------------------------------------
+# --- 4. 単語のラティスのデータを作る -------------------------------------------
+# lattice.bin: 単語とその品詞・使われやすさ、品詞どうしのつながりやすさ（Mozc の辞書のデータ）。
+lattice_stamp=$(sha256sum system/lattice.tsv.xz tools/build_lattice.py | sha256sum | cut -d' ' -f1)
+if [[ -f out/lattice.bin && -f out/lattice.stamp && $(<out/lattice.stamp) == "$lattice_stamp" ]]; then
+    say "ラティスのデータは作成済みです（材料が変わっていないので作り直しません）"
+else
+    say "ラティスのデータを組み立てています（30秒ほどかかります）"
+    rm -f out/lattice.stamp
+    python3 tools/build_lattice.py system/lattice.tsv.xz out/lattice.bin.new
+    mv -f out/lattice.bin.new out/lattice.bin
+    printf '%s\n' "$lattice_stamp" > out/lattice.stamp
+fi
+[[ $(head -c 5 out/lattice.bin) == KZLAT ]] || die "ラティスのデータを作れませんでした。out フォルダを消して、もう一度実行してください。"
+
+# colloc.bin: 言葉どうしの組み合わせ（コロケーション）の回数。同じ読みの言葉を、まわりの言葉で見分けるのに使う。
+colloc_stamp=$(sha256sum system/colloc.tsv.xz tools/build_colloc.py | sha256sum | cut -d' ' -f1)
+if [[ -f out/colloc.bin && -f out/colloc.stamp && $(<out/colloc.stamp) == "$colloc_stamp" ]]; then
+    say "組み合わせのデータは作成済みです（材料が変わっていないので作り直しません）"
+else
+    say "言葉の組み合わせのデータを組み立てています（30秒ほどかかります）"
+    rm -f out/colloc.stamp
+    python3 tools/build_colloc.py system/colloc.tsv.xz out/colloc.bin.new
+    mv -f out/colloc.bin.new out/colloc.bin
+    printf '%s\n' "$colloc_stamp" > out/colloc.stamp
+fi
+[[ $(head -c 5 out/colloc.bin) == KZCOL ]] || die "組み合わせのデータを作れませんでした。out フォルダを消して、もう一度実行してください。"
+
+# --- 5. 登録する ---------------------------------------------------------------
 say "辞書を登録しています: $DATA"
 mkdir -p "$USER_DICTS"
 # Keep whatever system dictionary was there before, once.
@@ -112,6 +140,10 @@ fi
 cp out/dict.bin "$DATA/dict.bin.new"
 mv -f "$DATA/dict.bin.new" "$DATA/dict.bin"
 printf '%s\n' "$stamp" > "$DATA/.karukan-kz"
+cp out/lattice.bin "$DATA/lattice.bin.new"
+mv -f "$DATA/lattice.bin.new" "$DATA/lattice.bin"
+cp out/colloc.bin "$DATA/colloc.bin.new"
+mv -f "$DATA/colloc.bin.new" "$DATA/colloc.bin"
 
 for name in "${OUR_DICTS[@]}"; do
     rm -f "$USER_DICTS/$name.bin" "$USER_DICTS/$name.txt"
@@ -127,7 +159,7 @@ for f in "$USER_DICTS"/*KDE-IME-expanded*; do
     [[ -e $f ]] && warn "$(basename "$f") は中身がこの辞書に入っているので、user_dicts から外してください。"
 done
 
-# --- 5. 読めるか確かめる -------------------------------------------------------
+# --- 6. 読めるか確かめる -------------------------------------------------------
 check=$(karukan-dict view "$DATA/dict.bin" -q ごじょう 2>/dev/null) || true
 [[ $check == *五条悟* ]] || die "登録したシステム辞書を読めませんでした。"
 check=$(karukan-dict view "$USER_DICTS"/*.txt -q ごじょうさとる 2>/dev/null) || true
@@ -136,9 +168,11 @@ check=$(karukan-dict view "$DATA/dict.bin" -q 〈仮名〉から 2>/dev/null) ||
 [[ $check == *から* ]] || die "システム辞書に「かなのまま書く言葉の印」が入っていません。bash setup.sh --refresh でやり直してください。"
 check=$(karukan-dict view "$DATA/dict.bin" -q 〈活〉はなせ 2>/dev/null) || true
 [[ $check == *話せ* ]] || die "システム辞書に「活用した形」が入っていません。bash setup.sh --refresh でやり直してください。"
-say "辞書の読み込みを確かめました（ごじょう → 五条悟、〈仮名〉から、〈活〉はなせ など）"
+cmp -s out/lattice.bin "$DATA/lattice.bin" || die "ラティスのデータを登録できませんでした。"
+cmp -s out/colloc.bin "$DATA/colloc.bin" || die "組み合わせのデータを登録できませんでした。"
+say "辞書の読み込みを確かめました（ごじょう → 五条悟、〈仮名〉から、〈活〉はなせ、lattice.bin、colloc.bin など）"
 
-# --- 6. Fcitx5 を再起動する ----------------------------------------------------
+# --- 7. Fcitx5 を再起動する ----------------------------------------------------
 # On Plasma (Wayland) KWin launches Fcitx5 from the virtual keyboard setting
 # (kwinrc [Wayland] InputMethod) and stops/starts it when that setting
 # changes — exactly what toggling it in System Settings does.
@@ -165,16 +199,34 @@ else
     warn "自動で再起動できない環境でした。システム設定 → キーボード → 仮想キーボード を「なし」にして適用し、「Fcitx 5」に戻して適用してください。"
 fi
 
+# --- 8. 設定ファイルの古い上限を知らせる ----------------------------------------
+# The file is the user's own (kept in their dotfiles): it is only read.
+config="${XDG_CONFIG_HOME:-$HOME/.config}/karukan-im/config.toml"
+setting() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p" "$config" 2>/dev/null | tail -n 1; }
+if [[ -r $config ]]; then
+    entries=$(setting max_entries)
+    chars=$(setting max_surface_chars)
+    if [[ -n $entries ]] && (( entries < 100000 )); then
+        warn "設定ファイル $config の max_entries が $entries です。学習記録を増やすには 100000 などに書き換えてください（第10版から決まった上限はありません）。"
+    fi
+    if [[ -n $chars ]] && (( chars < 20 )); then
+        warn "設定ファイル $config の max_surface_chars が $chars です。${chars}文字より長い言葉（ゼンレスゾーンゼロ など）は学習されません。50 に書き換えるのがおすすめです。"
+    fi
+fi
+
 cat <<DONE
 
   完了しました。最初の1文字を打つときだけ、辞書の読み込みで少し待ちます。
-  パッチ第8版から AI のモデルが新しい種類（Q8_0、約 117MB）に変わりました。まだ持っていないときは、
-  最初の変換のときに一度だけ自動でダウンロードされます（終わるまでの数十秒は、ひらがなと辞書の候補だけが出ます）。
+  AI のモデル（Q8_0、約 117MB）をまだ持っていないときは、最初の変換のときに一度だけ自動で
+  ダウンロードされます（終わるまでの数十秒も、ラティスと辞書だけで変換は出来ます）。
 
   登録した場所: $DATA
     dict.bin                 システム辞書
+    lattice.bin              単語のラティスのデータ（第10版から）
+    colloc.bin               言葉の組み合わせのデータ（第11版から）
     user_dicts/*.txt         ユーザー辞書（txt なので、そのまま書き換えられます）
     user_dicts/00-KDE-IME.txt  あなたの辞書（dotfiles の本体につながっています）
+    learning.tsv             学習記録（Karukan が書きます。全部のウィンドウで1つを共有します）
 
   txt を書き換えたら Fcitx5 を再起動すると反映されます（bash setup.sh をもう一度実行しても同じです）。
 DONE
