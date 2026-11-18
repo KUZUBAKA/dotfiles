@@ -6,6 +6,8 @@
 #   bash setup.sh --update         Karukan も最新版（パッチ入り）に入れ直してから同じことをする
 #   bash setup.sh --refresh        公式のシステム辞書をダウンロードし直してから同じことをする
 #   bash setup.sh --my-dict PATH   自分の辞書（標準: ~/dotfiles/KDE-IME.txt）の場所を指定する
+#   bash setup.sh --topic 作品名   その作品の言葉を「あなたが書いている作品の言葉」に必ず入れる（何回でも書ける）
+#   bash setup.sh --no-topics      「あなたが書いている作品の言葉」の辞書を作らない
 #
 # やること:
 #   1. パッチ入り Karukan（karukan-kz-git）が無ければ入れる
@@ -13,13 +15,14 @@
 #   3. 単語のラティスのデータ lattice.bin と、言葉の組み合わせのデータ colloc.bin を作る（材料が同じなら作り直さない）
 #   4. dict.bin・lattice.bin・colloc.bin と、ユーザー辞書の txt を ~/.local/share/karukan-im/ に登録する
 #      （自分の辞書は 00-KDE-IME.txt という名前のシンボリックリンクにする）
+#      あなたの辞書と学習記録から「あなたが書いている作品」を見つけて、その作品の言葉を 01-topics.txt に書く
 #   5. 登録した辞書が読めるか確かめて、Fcitx5 を再起動する
 set -euo pipefail
 
 say()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m==> 注意:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m==> エラー:\033[0m %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; }
 
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 readonly HERE
@@ -32,11 +35,15 @@ readonly OUR_DICTS=(03-counters 05-characters 10-bluearchive 11-jujutsukaisen 12
 
 update=0
 refresh=0
+no_topics=0
+topics=()
 my_dict="${KARUKAN_MY_DICT:-$HOME/dotfiles/KDE-IME.txt}"
 while (( $# )); do
     case "$1" in
         --update) update=1 ;;
         --refresh) refresh=1 ;;
+        --no-topics) no_topics=1 ;;
+        --topic) [[ $# -ge 2 ]] || die "--topic の後に作品の名前を書いてください（例: --topic 呪術廻戦）"; topics+=("$2"); shift ;;
         --my-dict) [[ $# -ge 2 ]] || die "--my-dict の後に辞書のパスを書いてください"; my_dict="$2"; shift ;;
         -h|--help) usage; exit 0 ;;
         *) usage; die "知らないオプションです: $1" ;;
@@ -59,9 +66,9 @@ if (( ${#missing[@]} )); then
 fi
 
 # --- 2. パッチ入り Karukan ----------------------------------------------------
-# このフォルダのパッチは第 KZ_REV 版です。入っている Karukan の版の終わり（…kz11-1 の 11）が
+# このフォルダのパッチは第 KZ_REV 版です。入っている Karukan の版の終わり（…kz13-1 の 13）が
 # 違うときは、--update を付けなくても入れ直します。
-readonly KZ_REV=11
+readonly KZ_REV=13
 installed=$(pacman -Q karukan-kz-git 2>/dev/null || true)
 if (( update )) || [[ $installed != *.kz${KZ_REV}-* ]]; then
     say "パッチ入りの Karukan（パッチ第 ${KZ_REV} 版）を入れます"
@@ -155,6 +162,30 @@ if [[ -f $my_dict ]]; then
 else
     warn "あなたの辞書が見つかりませんでした: $my_dict（--my-dict で場所を指定できます）"
 fi
+# あなたが書いている作品の言葉（01-topics.txt）。あなたの辞書と学習記録に、ある作品の言葉が 3 つ以上あれば、
+# その作品の名前や用語を「普通の読み」で並べた辞書を作る（じょうご → 漏瑚）。Karukan はこの辞書の言葉を、
+# AI が見たことの無い名前でも、よく使う普通の言葉と同じ重さで扱う。
+rm -f "$USER_DICTS/01-topics.txt.new"
+if (( no_topics )); then
+    rm -f "$USER_DICTS/01-topics.txt"
+    say "作品の言葉の辞書（01-topics.txt）は作りません（--no-topics）"
+else
+    topic_args=()
+    for t in "${topics[@]}"; do topic_args+=(--topic "$t"); done
+    [[ -f $my_dict ]] && topic_args+=(--own "$my_dict")
+    [[ -f $DATA/learning.tsv ]] && topic_args+=(--learning "$DATA/learning.tsv")
+    if found=$(python3 tools/build_topics.py "$HERE" "$USER_DICTS/01-topics.txt.new" "${topic_args[@]}" 2>/dev/null); then
+        mv -f "$USER_DICTS/01-topics.txt.new" "$USER_DICTS/01-topics.txt"
+        if [[ -n $found ]]; then
+            say "あなたが書いている作品を見つけました: $(printf '%s\n' "$found" | cut -f1 | tr '\n' ' ')（$(grep -vc '^#' "$USER_DICTS/01-topics.txt") 語を 01-topics.txt に入れました）"
+        else
+            say "あなたの辞書と学習記録からは、作品を見つけられませんでした（--topic 作品名 で指定できます）"
+        fi
+    else
+        rm -f "$USER_DICTS/01-topics.txt.new"
+        warn "作品の言葉の辞書を作れませんでした。ほかの辞書はそのまま使えます。"
+    fi
+fi
 for f in "$USER_DICTS"/*KDE-IME-expanded*; do
     [[ -e $f ]] && warn "$(basename "$f") は中身がこの辞書に入っているので、user_dicts から外してください。"
 done
@@ -225,7 +256,8 @@ cat <<DONE
     lattice.bin              単語のラティスのデータ（第10版から）
     colloc.bin               言葉の組み合わせのデータ（第11版から）
     user_dicts/*.txt         ユーザー辞書（txt なので、そのまま書き換えられます）
-    user_dicts/00-KDE-IME.txt  あなたの辞書（dotfiles の本体につながっています）
+    user_dicts/00-KDE-IME.txt  あなたの辞書（dotfiles の本体につながっています）。名前が 00- で始まる辞書は
+                             「自分で登録した辞書」として、書いた言葉がライブ変換でも先に出ます（第12版から）
     learning.tsv             学習記録（Karukan が書きます。全部のウィンドウで1つを共有します）
 
   txt を書き換えたら Fcitx5 を再起動すると反映されます（bash setup.sh をもう一度実行しても同じです）。

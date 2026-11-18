@@ -9,7 +9,7 @@
 # パッチの中身:
 #   1. 変換中に文字を打つと、選んでいる候補を確定して次の入力を始める
 #      （~/.config/karukan-im/config.toml の [conversion] commit_on_input = false で元に戻せる）
-#   2. 入力中に無変換キーを押すと、カタカナ → 半角カタカナ → ひらがな と切り替わる（Mozc・Windows と同じ）
+#   2. 無変換キーを押すと、ひらがな → カタカナ → 英単語 → ひらがな と切り替わる（第12版から。57・79 を参照）
 #   3. 読みがぴったり合う辞書の候補を、続きを予測した候補より前に並べる
 #      （大きな辞書を入れても、短い読みの変換が予測候補に乗っ取られない）
 #   4. ウィンドウごとに辞書を読み直さず、1つの辞書を全ウィンドウで共有する
@@ -114,10 +114,86 @@
 #  54. データに無い複合語（感謝状）は、まわりの言葉としては頭の部分（感謝）として数える。
 #  55. 文節ごとの変換（33）では、その文節の後ろにある言葉もまわりの言葉に入れる（[あつい]本を… → 厚い が先）。
 #  56. 設定 [conversion] collocation（初期値 3.0）で重みを変えられる。0 で使わない。
+#
+# 第12版（2026-11-16）で足したもの・直したもの:
+#  57. 無変換キーの切り替えを ひらがな → カタカナ → 英単語 → ひらがな の3つにした。英単語は、辞書がその読みに
+#      持っている英字の言葉（あっぷる → Apple）。無い読みは ひらがな と カタカナ の2つを行き来する。
+#      ライブ変換で漢字が出ているときの1回目は ひらがな。文節ごとの変換でも同じ。半角カタカナは切り替えから外した
+#      （候補の一覧には今までどおり出る）。
+#  58. Ctrl+Shift+V で詳細表示を切り替える機能をやめた。端末の貼り付けと同じキーで、貼り付けができなかった。
+#      詳細表示は設定 [display] verbose = true で出す。
+#  59. 自分で登録した辞書（user_dicts の中で名前が 00- で始まるファイル。setup.sh が置く 00-KDE-IME.txt）の言葉を、
+#      「その読みで一度選んだ言葉」と同じ重みにした。ライブ変換でも文の中でも先に出る（とうじ → 甚爾）。
+#      今までは Space の一覧でだけ先頭に出て、ライブ変換には出なかった。設定 [conversion] own_dictionary で名前を変えられる。
+#  60. 自分の言葉（登録した言葉、候補から選んだ名前やめずらしい言葉）は、AI がその漢字を知らなくて低い点を付けても
+#      負けない。AI の点数は「その言葉のまわりの文」についてだけ聞く。
+#  61. 学習の直し: Space の一覧の1番目をそのまま Enter で取ったとき、それがライブ変換で画面に出ていた文と違うなら
+#      「選んだ」として覚える。今までは「1番目をそのまま取った」扱いで何も覚えず、ライブ変換が変わらなかった。
+#  62. よく使う漢字の言葉（私、何 など）が、文によってかなになるのを直した。
+#      ・かなの続きを別の言葉に切ってしまって漢字が見つからない場合（なにがしたいの を なにがし・たい・の と切る）にも、
+#        かなの中の言葉を探して漢字にする。
+#      ・いちばんよく使う漢字の言葉は、AI がかなを好んでいても漢字にする幅を広げた（4 + kanji_preference）。
+#      かなで書きたい言葉は、候補から一度かなを選べば、その後はかなのままになる。
+#  63. 何も書いていない所（文の頭）で、助詞から始まる変換を下げた（はちじにあう → は知事に会う ではなく 八時に会う）。
+#  64. 文節の区切りを細かくした。辞書が1つの言葉として持っている組（は＋いらん、会議の＋資料、美しい＋花、
+#      もっと＋時間）を文節に切るときは分ける。助詞の後・副詞の後に言葉が来たらそこで切る。
+#  65. 意味の無い切り方の候補（いらん → い欄、い卵 のように、1文字の言葉と別の言葉をくっつけたもの）を一覧に出さない。
+#      自分の言葉が入っているだけの遠い候補（ちゅうがくせい → 厨学生）も出さない。
+#  66. 読みと合わない候補を出さない。公式の辞書には なに → な〜ん、なァに、何あに のような、かなが読みと違う
+#      言葉が入っている。打った読みの候補ではないので、一覧にも変換にも使わない（自分の辞書に書いたものは出す）。
+#      かなに飾りを付けただけの言葉（トモダチ☆★）、英字に記号を挟んだ言葉（da・ka・ra）も出さない。
+#  67. 60文字を超える長い入力で、ライブ変換の区切り（60文字ごと）が単語の途中に落ちていたのを直した
+#      （…えいがをみるこ｜とにしました → 観る子とにしました になっていた）。区切りを文節の切れ目に合わせる。
+#  68. 登録しただけの短い言葉（じょう → 乗）は、ほかの言葉の後ろに付く所（矩形状 の 状）や数の中（十八 の 八）では
+#      特別扱いしない。まわりの言葉がはっきり別の言葉を指す所（情が移る、薪を割る）でも譲る。
+#      候補から一度選べば、そこでも出るようになる。
+#
+# 第13版（2026-11-18）で足したもの・直したもの:
+#  69. 学習の根本の直し。選んだ言葉の加点を「同じ場所（同じ読みの範囲）にある、同じ種類の言葉どうしの並べ替え」だけに
+#      使うようにした。その切り方が文として良いかどうかは、学習を抜いた点（AI・ラティス・言葉の組み合わせ）で決める。
+#      今までは選んだ言葉 1 つごとに無条件で加点していたので、りょう → 量、ち → 血、てん → 転 のような短い選択が
+#      たまるほど、文を短い言葉に切った変換が勝っていた（ちりょうして → ち量して、なにしてん → 何し転）。
+#      言葉の種類 = 助詞・助動詞／ほかの言葉に付く言葉（〜てる、こと）／接尾・接頭／動詞／形容詞／名詞／そのほか。
+#      名詞として選んだ 手 は、助詞の て の書き方にはならない。動詞の かく は、選んだ名詞の 各 にはならない。
+#  70. ラティスの探索を学習で汚さない。選んだ言葉は「同じ場所・同じ種類でいちばん安い言葉」と同じ値段で探す
+#      （今までは 1 回選ぶごとに大きく割り引いていて、短い選択をつないだ文で候補が埋まり、
+#      りょういきていえん → 領域展延 が候補から消えていた）。
+#  71. 候補の文に、選んだ書き方を当てはめた文も作って比べる（AI の文が 領域庭園 なら 領域展延 も比べる）。
+#      最後に選んだ書き方がいちばん先。前に選んだ書き方はその次。
+#  72. 記号・絵文字を選んだことも覚える（はーと → ♥）。今までは記号を「言葉ではない」として捨てていて、
+#      何回選んでも学習記録に入らなかった。覚えた記号はライブ変換でも文の中でも出る（だいすきはーと → 大好き♥）。
+#  73. 区切り直しを覚える。出ていた変換が別の切り方をしていた所で言葉を選ぶと（お前な西に来たの → お前何しに来たの）、
+#      「前の言葉 + その読み」ごとに覚えて（学習記録の 〈切:お前〉なに）、同じ並びが来たら同じ切り方にする。
+#      文の頭は 〈切:^〉。その場所で選んだ言葉（〈前:…〉）も、切り方が違っても効く。
+#  74. かなを、動詞・形容詞の漢字の代わりに選んだとき（かれ ← 枯れ）は、その動詞の漢字を断ったことだけを覚える。
+#      今までは かれ → かれ も覚えていて、代名詞の 彼 までかなになっていた。前からある記録も、同じ種類の言葉にだけ効かせる。
+#  75. あなたが書いている作品の言葉。setup.sh が、あなたの辞書と学習記録から作品を見つけて（その作品の言葉が 3 つ以上）、
+#      その作品の名前・用語を普通の読みで 01-topics.txt に書く。名前が 01- で始まる辞書の言葉は、AI が見たことの無い
+#      名前でも「よく使う普通の言葉」と同じ重さで並ぶ（じょうご → 漏瑚 が 上戸 より先。ゆき は 雪 が先で 由基 は次）。
+#      設定 [conversion] topic_dictionary で名前を変えられる。
+#  76. 直前に書いた言葉を覚える（ディスクには保存しない。Fcitx5 を再起動するまで、最後の 256 語）。
+#      確定した文の中の名詞（漢字・カタカナ）は、次に同じ読みが来たとき、同じ種類の言葉の中で少しだけ先になる
+#      （講演 と書いた後の こうえん は 講演）。候補から選んだ言葉のほうが強い。
+#  77. ライブ変換の直し。
+#      ・前に何も無い 1 文字のかなは変換しない（な → 名、は → 葉 と一瞬出るのをやめた。Space では変換できる）。
+#      ・文の頭の助詞を下げる決まりを、かなのままの入力（な）には掛けない。
+#      ・かなの続きの中の漢字の言葉は、よく漢字で書く言葉（何、私）を先に探す。1 文字の言葉は探さない。
+#        文の頭が助詞・助動詞になる入れ替え（な西に）は出さない。入れ替えた文はラティスの値段も入れて比べる。
+#      ・短い入力では、ラティスの文を 5 つまで比べる（今までは 2 つ）。
+#      ・公式の辞書が「かなのままの言葉」として持っている語（なにしてんの、にし）を単語として使わない。
+#        その語が、中の言葉（何・し・てん・の）を隠していた。
+#      なにしに → 何しに、なにしてんの → 何してんの。
+#  78. Space の候補に、2〜4 番目の文のかなを漢字にした文も足す（選べなかった お前何しに来たの が出る）。
+#      動詞の 1 文字（何しに の し）を「意味の無い切り方」として捨てていたのを直した。
+#  79. 無変換の英単語を、正しい大文字・小文字で出す。辞書の英字の書き方（全部大文字の言葉は Capital・小文字の形も）を
+#      AI に聞いて、前の文に合うものを選ぶ。4 文字以上で全部大文字の書き方は後ろに回す
+#      （でぃすこーど → Discord。AI、PC のような略語はそのまま）。
+#  80. 選んだ言葉が辞書（ラティス）の普通の言葉のときは、まわりの言葉の判定を受ける
+#      （あめ → 飴 を選んだ後でも、明日は雨が降る）。
 set -euo pipefail
 
 readonly KZ_VERSION="bc3247c"
-readonly PATCH_SHA256="b32c467f30ccd425001356f722fac055f8b9dd564f3e4c2312f36a91445c0bc8"
+readonly PATCH_SHA256="7b1746a3b95baff0e6afe6d5859fe43ecc71fb172b6794826f9bc91779abbede"
 readonly WORK_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/karukan-kz"
 
 say()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
@@ -154,7 +230,7 @@ cd "$WORK_DIR"
 
 say "パッチを書き出しています（$WORK_DIR）"
 cat > karukan-kz.patch <<'PATCH_EOF'
-From 21d9e462239ca00c188a8be70a6d616aec82cb50 Mon Sep 17 00:00:00 2001
+From 249081c4822d88fe17fc7a10bba912a624864d91 Mon Sep 17 00:00:00 2001
 From: karukan-patch <noreply@example.invalid>
 Date: Sat, 7 Nov 2026 23:12:11 +0900
 Subject: [PATCH] =?UTF-8?q?karukan-kz:=20commit=5Fon=5Finput,=20=E7=84=A1?=
@@ -172,7 +248,112 @@ MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 
-Revision 11, on upstream bc3247c:
+Revision 13, on upstream bc3247c:
+
+- what the learning record may do, from the ground up: a pick says how
+  a word is written where a word of that kind stands, never that the
+  word is wherever its kana turn up. The bonus for a picked word counts
+  only among sentences cut into the same words of the same kinds (a
+  family, `weigh`): a family stands among the others where its best
+  sentence stands without the record. It used to be added per word,
+  unconditionally — with a few dozen short picks on record (りょう → 量,
+  ち → 血, てん → 転) any reading cut into picks won (ちりょうして →
+  ち量して, 27 nats of bonus).
+- the kind of a word (`Lattice::kind`): particle/auxiliary, a word that
+  leans on another, suffix/prefix, verb, adjective, noun, other. The
+  noun picked for て (手) is not how the particle is written; 各 picked
+  for かく is not the verb.
+- the lattice is searched at the words' own prices: no discount for a
+  pick (the picks crowded out everything else — りょういきていえん lost
+  領域展延, a registered word, to 量い気展延). The user's spellings are
+  put into the candidate sentences instead (`learned_variants`), and a
+  sentence with a word of their own is asked about with another word
+  in its place (`without_own_words`).
+- the model's opinion of a spelling is no evidence for a word the user
+  registered, a name of what they write about, a picked word the
+  lattice data does not have, or the latest pick for a reading
+  (`is_spoken_for`); the latest pick counts 8, older ones 5. A picked
+  word of the lattice data is still judged by the words around (飴
+  picked, 明日は雨が降る).
+- symbols and emoji picked for a reading are learned as words (はーと →
+  ♥: `is_learnable_word`, `Origin::Learned` nodes without letters).
+  They were dropped as "not a word" and never reached the record.
+- a pick against another cut of the kana is recorded with the word
+  before it (`record_recut`: 〈切:お前〉なに → 何, `^` at the start of a
+  sentence) and counts across families in that place; the word is
+  searched 3000 cheaper so the sentence is found again. What was picked
+  right after a word (〈前:…〉) counts across families too.
+- kana picked over a verb or an adjective in kanji only turns the stem
+  down (かれ over 枯れ no longer keeps 彼 in kana); stems apply to
+  inflecting words only, the latest stem first.
+- topic dictionaries (`[conversion] topic_dictionary`, "01-"): the
+  names and terms of what the user writes about, written out by the
+  dictionary set from the user's own dictionary and learning record.
+  Such a word is priced as an everyday word of middling frequency and
+  spoken for (じょうご → 漏瑚 ahead of 上戸; ゆき stays 雪).
+- words written a moment ago (`recent`): the nouns of committed text,
+  the last 256, kept in memory for the process; +3 among the spellings
+  of their kind over the same stretch.
+- live conversion: one kana with nothing before it stays as typed; the
+  leading-particle mark-down is not applied to kana left as typed (な
+  was 名); up to five lattice sentences for short readings; kanji twins
+  inside a stretch of kana are taken widest margin first, not of one
+  kana, never to a sentence that begins with a particle or an
+  auxiliary (な西に), and weighed with the lattice's price; kana
+  entries of the system dictionary (なにしてんの, にし) are no words of
+  the lattice. なにしに → 何しに, なにしてんの → 何してんの.
+- Space lists the kanji twins of the sentences behind the leader too
+  (お前何しに来たの could not be picked), and a verb's one kana is no
+  "splinter".
+- 無変換's English word is the spelling the model thinks likeliest
+  among the dictionaries' (all-capital spellings of four letters or
+  more also as Capitalized and lowercase, and 4 nats behind): Discord,
+  not DISCODE.
+
+Revision 12:
+
+- the user's own dictionary: the files of user_dicts/ whose name starts
+  with `[conversion] own_dictionary` ("00-") are the words registered by
+  hand. Such a word is weighed as one picked for its reading
+  (`Node::own`, `mark_own`): it leads in live conversion and inside a
+  sentence, not only at the top of Space's list. One never picked gives
+  way where the words around are plainly for another (蜂に刺された).
+- a word that is the user's own — registered, or picked and not an
+  everyday word among everyday namesakes — is spoken for against any
+  other spelling of its stretch (`vouch_for_user_words`): the model's
+  27 nats against a name it never read do not count, its opinion of the
+  sentence around the word does.
+- a pick is compared with what was on screen before Space (the live
+  conversion's text): taking the list's first candidate with Enter is a
+  choice when live conversion showed something else. It used to teach
+  nothing, and live conversion never changed.
+- usual kanji spellings (私, 何) no longer fall back to kana after some
+  sentences: the kana twins of nouns are also looked for inside a
+  stretch of kana the path cut otherwise (なにがし・たい・の; before a
+  particle, a pronoun before any word: 何それ), and the margin of the
+  commonest spellings is 4 + kanji_preference.
+- a sentence that begins with a particle where nothing stands before it
+  is marked down by 4 nats (はちじにあう: 八時に会う, not は知事に会う).
+- a chunk of live conversion that reached the length cap ends on the
+  last phrase before it, not in the middle of a word (`word_cut`):
+  …映画を観るこ｜とにしました was converted as 観る子とにしました.
+- a registered word never picked does not take the place of a suffix,
+  a counter or a number inside the reading (矩形状, not 矩形乗).
+- phrases: compound entries of the lattice data (は+いらん, 会議の+資料,
+  美しい+花) are taken apart when a conversion is cut into phrases
+  (`Lattice::apart`), and a phrase ends after a particle or an adverb
+  before a word that stands on its own.
+- lists: no sentence that cuts a word in two (い・欄 for いらん), the
+  gap measured without the learning bonus, respellings within 10 nats
+  (16 for the candidates of one phrase); no dictionary entry whose kana
+  do not spell the reading (な〜ん, なァに, 何あに for なに: `misspells`).
+- 無変換 cycles ひらがな → カタカナ → the English word (the
+  dictionaries' word in Latin letters for the reading) → ひらがな, for
+  the composition and for a phrase.
+- Ctrl+Shift+V no longer toggles the verbose aux line (it is the
+  terminal's paste and passes through); `[display] verbose` remains.
+
+Revision 11:
 
 - collocation data (colloc.bin, built by the dictionary set: for words
   that share their reading with another, how often each stood within two
@@ -267,61 +448,70 @@ own record of committed text as left context.
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01QBa6wktjmCU1vbnc5GNtCs
 ---
+ CLAUDE.md                                     |    2 +-
+ docs/configuration.md                         |    4 +-
+ docs/persona.md                               |    2 +-
  karukan-engine/src/colloc.rs                  |  330 +++
  karukan-engine/src/dict.rs                    |    6 +-
  karukan-engine/src/kanji/backend.rs           |   25 +
  karukan-engine/src/kanji/llamacpp.rs          |  554 +++++
  karukan-engine/src/lattice.rs                 |  616 ++++++
- karukan-engine/src/learning.rs                |  693 ++++++-
+ karukan-engine/src/learning.rs                |  821 +++++++-
  karukan-engine/src/lib.rs                     |    4 +
- karukan-im/core/config/default.toml           |   96 +-
- karukan-im/core/src/config/settings.rs        |   93 +-
+ karukan-im/core/config/default.toml           |  111 +-
+ karukan-im/core/src/config/settings.rs        |  118 +-
  karukan-im/core/src/core/candidate.rs         |    5 +
- karukan-im/core/src/core/engine/chunk/mod.rs  |   18 +-
- karukan-im/core/src/core/engine/colloc.rs     |  768 +++++++
- karukan-im/core/src/core/engine/conversion.rs |  683 ++++++-
+ karukan-im/core/src/core/engine/chunk/mod.rs  |   93 +-
+ karukan-im/core/src/core/engine/colloc.rs     |  779 +++++++
+ karukan-im/core/src/core/engine/conversion.rs |  752 ++++++-
  karukan-im/core/src/core/engine/display.rs    |   25 +-
- karukan-im/core/src/core/engine/init.rs       |  234 ++-
+ karukan-im/core/src/core/engine/init.rs       |  273 ++-
  karukan-im/core/src/core/engine/input.rs      |   10 +-
- karukan-im/core/src/core/engine/inspect.rs    |   81 +
- karukan-im/core/src/core/engine/lattice.rs    | 1020 ++++++++++
- karukan-im/core/src/core/engine/mod.rs        |   62 +-
- karukan-im/core/src/core/engine/mode.rs       |   91 +
+ karukan-im/core/src/core/engine/inspect.rs    |  103 +
+ karukan-im/core/src/core/engine/lattice.rs    | 1449 +++++++++++++
+ karukan-im/core/src/core/engine/mod.rs        |   79 +-
+ karukan-im/core/src/core/engine/mode.rs       |  165 +-
  karukan-im/core/src/core/engine/model.rs      |   15 +
- karukan-im/core/src/core/engine/phrase.rs     |  682 +++++++
- karukan-im/core/src/core/engine/prefer.rs     | 1800 +++++++++++++++++
- karukan-im/core/src/core/engine/rank.rs       | 1180 +++++++++++
- karukan-im/core/src/core/engine/ranked.rs     |  422 ++++
+ karukan-im/core/src/core/engine/phrase.rs     |  680 ++++++
+ karukan-im/core/src/core/engine/prefer.rs     | 1800 ++++++++++++++++
+ karukan-im/core/src/core/engine/rank.rs       | 1820 +++++++++++++++++
+ karukan-im/core/src/core/engine/ranked.rs     |  476 +++++
+ karukan-im/core/src/core/engine/recent.rs     |  136 ++
  karukan-im/core/src/core/engine/recut.rs      |  380 ++++
  karukan-im/core/src/core/engine/swap.rs       |  361 ++++
  .../src/core/engine/tests/candidate_window.rs |    4 +-
+ .../core/src/core/engine/tests/chunks.rs      |   35 +
  .../core/src/core/engine/tests/colloc.rs      |  558 +++++
  .../src/core/engine/tests/commit_on_input.rs  |  173 ++
  .../core/src/core/engine/tests/conversion.rs  |   16 +-
  .../core/src/core/engine/tests/exact_only.rs  |  194 ++
- .../core/src/core/engine/tests/lattice.rs     |  385 ++++
+ .../core/src/core/engine/tests/lattice.rs     |  407 ++++
  .../core/src/core/engine/tests/learning.rs    |   40 +
- karukan-im/core/src/core/engine/tests/mod.rs  |   15 +-
- .../core/src/core/engine/tests/muhenkan.rs    |  128 ++
+ karukan-im/core/src/core/engine/tests/mod.rs  |   17 +-
+ .../core/src/core/engine/tests/muhenkan.rs    |  179 ++
  .../core/src/core/engine/tests/overload.rs    |    4 +-
+ karukan-im/core/src/core/engine/tests/own.rs  |  359 ++++
+ .../core/src/core/engine/tests/persona.rs     |   20 +-
  .../core/src/core/engine/tests/phrase.rs      |  314 +++
  .../core/src/core/engine/tests/predictive.rs  |   44 +-
  .../core/src/core/engine/tests/prefer.rs      | 1391 +++++++++++++
- karukan-im/core/src/core/engine/tests/rank.rs |  670 ++++++
+ karukan-im/core/src/core/engine/tests/rank.rs |  675 ++++++
+ .../core/src/core/engine/tests/record.rs      |  332 +++
  .../core/src/core/engine/tests/rewriter.rs    |    4 +-
  .../src/core/engine/tests/shared_dicts.rs     |   75 +
- .../src/core/engine/tests/source_filter.rs    |   28 +-
+ .../src/core/engine/tests/source_filter.rs    |   40 +-
  .../src/core/engine/tests/user_dict_order.rs  |   78 +
  .../core/src/core/engine/tests/width.rs       |    8 +-
  .../core/src/core/engine/tests/word_swap.rs   |   61 +
- karukan-im/core/src/core/engine/types.rs      |   61 +-
+ karukan-im/core/src/core/engine/types.rs      |   71 +-
  karukan-im/core/src/core/keycode.rs           |    2 +
  karukan-im/core/src/server/mod.rs             |    8 +
  .../fcitx5/fcitx5-addon/src/karukan.cpp       |   21 +-
  karukan-im/fcitx5/include/karukan.h           |    8 +
  karukan-im/fcitx5/src/ffi/mod.rs              |   23 +
  karukan-im/fcitx5/src/ffi/query.rs            |   18 +
- 54 files changed, 14374 insertions(+), 211 deletions(-)
+ karukan-im/fcitx5/src/ffi/tests.rs            |    2 +-
+ 63 files changed, 16919 insertions(+), 256 deletions(-)
  create mode 100644 karukan-engine/src/colloc.rs
  create mode 100644 karukan-engine/src/lattice.rs
  create mode 100644 karukan-im/core/src/core/engine/colloc.rs
@@ -331,6 +521,7 @@ Claude-Session: https://claude.ai/code/session_01QBa6wktjmCU1vbnc5GNtCs
  create mode 100644 karukan-im/core/src/core/engine/prefer.rs
  create mode 100644 karukan-im/core/src/core/engine/rank.rs
  create mode 100644 karukan-im/core/src/core/engine/ranked.rs
+ create mode 100644 karukan-im/core/src/core/engine/recent.rs
  create mode 100644 karukan-im/core/src/core/engine/recut.rs
  create mode 100644 karukan-im/core/src/core/engine/swap.rs
  create mode 100644 karukan-im/core/src/core/engine/tests/colloc.rs
@@ -338,13 +529,57 @@ Claude-Session: https://claude.ai/code/session_01QBa6wktjmCU1vbnc5GNtCs
  create mode 100644 karukan-im/core/src/core/engine/tests/exact_only.rs
  create mode 100644 karukan-im/core/src/core/engine/tests/lattice.rs
  create mode 100644 karukan-im/core/src/core/engine/tests/muhenkan.rs
+ create mode 100644 karukan-im/core/src/core/engine/tests/own.rs
  create mode 100644 karukan-im/core/src/core/engine/tests/phrase.rs
  create mode 100644 karukan-im/core/src/core/engine/tests/prefer.rs
  create mode 100644 karukan-im/core/src/core/engine/tests/rank.rs
+ create mode 100644 karukan-im/core/src/core/engine/tests/record.rs
  create mode 100644 karukan-im/core/src/core/engine/tests/shared_dicts.rs
  create mode 100644 karukan-im/core/src/core/engine/tests/user_dict_order.rs
  create mode 100644 karukan-im/core/src/core/engine/tests/word_swap.rs
 
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 4055599..2e1fe6b 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -202,7 +202,7 @@ The engine-internal `InputMode::Alphabet` (entered via Shift+letter on Linux/fci
+ - Live conversion (auto-suggest) splits the composing buffer into internal chunks of at most `chunk_chars` reading chars (default 30). Splitting bounds each model call and freezes settled text: once a boundary is behind the caret that chunk's reading and lctx no longer change, so it stays a cache hit and its display stops flickering. Chunks are internal — the user sees one continuous preedit
+ - Chunk boundaries (`group_chunks`) open at the length cap, at a manual break (Ctrl+J → `insert_chunk_break`; boundaries live in `chunk_breaks` as reading positions, shift with edits via `edit_with_chunk_breaks`, and are cleared when the composition ends), and around non-Japanese chars (`is_japanese`: hiragana, katakana incl. `ー`, and kanji are Japanese; the middle dot `・` is special-cased as non-Japanese). A chunk containing Japanese keeps marks up to `chunk_symbols` (default 1) so 「おい、お前だよ」 keeps converting as one unit instead of freezing a premature 「老、」; digits up to `chunk_digits` (default 0, so digits stay out of the model — it hallucinates on digit runs, dropping or duplicating figures), filled greedily like the symbol budget, so the digits that fit ride along and the rest open the next chunk; and alphabet chars up to `chunk_alphabets` (default 0, so latin text stays passthrough and the unfired romaji tail — the `d` in 「わせだd」 — never reaches the model as part of the reading). A chunk with no Japanese is exempt from both caps and never reaches the model
+ - `chunked_auto_suggest` re-chunks the whole buffer from scratch on every keystroke and re-runs every chunk through `run_kana_kanji_conversion`, which caches results in an LRU keyed by the computation itself — (katakana reading, lctx, model role, beam width) rather than by the requesting strategy, so strategies sharing a computation share its entry (`ParallelBeam` is exactly a main-greedy plus a light-beam entry, and its halves are the same ones `MainModelOnly` / `LightModelBeam` compute). Unchanged chunks are cache hits and only chunks whose reading or left context changed reach the model (a middle edit therefore reconverts the chunks to its right with their updated lctx). Each chunk's left context (lctx) is the editor surrounding text plus the converted text of the preceding chunks, truncated to `context_chars`. A whitespace-only lctx is noise, not context — a terminal or code editor reports the indentation before the caret, and a lone Shift+Space chunk is blank — so it is dropped to empty at both doors (`set_surrounding_context` for the editor side, `lctx_for` for the combined result), which keeps it out of the model, out of the cache key, and off the verbose `lctx:` line
+-- The aux line is quiet by default — mode, state, reading, candidate source, page. Both states show the same reading field, the caret's chunk with a `used/max` fill counter (「わせだd 3/30」, `0/30` right after a manual break, making the cut visible): the conversion line calls the composing line's own `aux_reading` (`conversion_reading`), so Space adds the conversion's fields instead of replacing what typing reported, and the chunk is split from the buffer on demand rather than read off `self.chunks` — typing inside a filtered view suppresses the suggestion, which clears the grid. A view that passes its own text (a predictive entry's 「query → reading」) keeps it and only takes the counter. The mode indicator leads the conversion line too (`[A][変換:🤖]`), since a candidate window is open for keystrokes (typing refines, Shift+letter switches to direct input) and nothing else would say which mode is in force. Ctrl+Shift+V (`toggle_verbose`, `[display] verbose` to start that way) adds the debug details, re-rendering the current state's line on the spot: the chunk is swapped for the beam span, labelled 🎯 and counted against `beam_chars` (`🎯 うえ 2/8`), plus inference timing, the model that ran, and the lctx handed to it (`conversion_chunk_reading`; the learning/dictionary views and a selected predictive candidate keep the plain reading, since neither is beamed as a span). `[display] candidate_window = "conversion"` withholds the whole composing window, candidates and aux line both since the aux is drawn in it, so the first window is the one Space opens: applied once at the tail of `process_key` (`hide_candidate_window`), which also empties `shown_suggestions` so Ctrl+digit has nothing to select; the emoji picker is exempt. User-facing doc: `docs/chunking.md`, `docs/configuration.md`
++- The aux line is quiet by default — mode, state, reading, candidate source, page. Both states show the same reading field, the caret's chunk with a `used/max` fill counter (「わせだd 3/30」, `0/30` right after a manual break, making the cut visible): the conversion line calls the composing line's own `aux_reading` (`conversion_reading`), so Space adds the conversion's fields instead of replacing what typing reported, and the chunk is split from the buffer on demand rather than read off `self.chunks` — typing inside a filtered view suppresses the suggestion, which clears the grid. A view that passes its own text (a predictive entry's 「query → reading」) keeps it and only takes the counter. The mode indicator leads the conversion line too (`[A][変換:🤖]`), since a candidate window is open for keystrokes (typing refines, Shift+letter switches to direct input) and nothing else would say which mode is in force. `[display] verbose` adds the debug details (there is no shortcut for it: Ctrl+Shift+V is the terminal's paste and passes through): the chunk is swapped for the beam span, labelled 🎯 and counted against `beam_chars` (`🎯 うえ 2/8`), plus inference timing, the model that ran, and the lctx handed to it (`conversion_chunk_reading`; the learning/dictionary views and a selected predictive candidate keep the plain reading, since neither is beamed as a span). `[display] candidate_window = "conversion"` withholds the whole composing window, candidates and aux line both since the aux is drawn in it, so the first window is the one Space opens: applied once at the tail of `process_key` (`hide_candidate_window`), which also empties `shown_suggestions` so Ctrl+digit has nothing to select; the emoji picker is exempt. User-facing doc: `docs/chunking.md`, `docs/configuration.md`
+ - Dictionary lookup during composing/conversion is exact match plus predictive (prefix-extending) matches: readings that start with the typed reading surface as extra candidates (2+ typed chars required; up to 3 in the composing suggestion list, uncapped in the paged conversion list), ranked by `score + 500·ln(50·remaining_chars)` — dictionary scores are -500·log(p) costs, so longer completions are demoted on the same scale. Predictive candidates carry their full reading so committing records under the right key. While a romaji tail is unresolved, prediction is narrowed to the kana that tail can become (わせ + `d` keeps わせだ… and drops わせり…; a tail that cannot become kana suppresses prediction)
+ - Conversion persona: `[conversion] persona` in config.toml (free keywords, e.g. 「プログラミング」) is prepended to every model lctx as `{persona} {ctx}` inside `run_kana_kanji_conversion` in model.rs (one space, so the persona never fuses with the context into a single word) — the single model entry point, so live chunks and Space conversion both carry it and it participates in the conversion cache key. It is normalized once in `with_config` (NFKC, trimmed, last 25 chars — `PERSONA_CHARS`), so `config.persona` is exactly what the model receives and what the verbose aux shows: it is debug information like the lctx, so the quiet line omits it and verbose mode appends it to the mode indicator (`⚡[あ]P:プログラミング`) while the `lctx:` field stays the chunk context without it. Measured end to end on the shipped models: 「プログラミング」 pulls loanwords toward properly cased English at top-1 (くろーど → Claude, らすと → Rust), an English `programming` toward lowercase spelling (claude, last) — which is why the shipped example is the Japanese one. User-facing doc: `docs/persona.md`. The config key is `persona` because "profile" is reserved for planned per-user profile switching (separate model/learning cache/user dicts/persona per profile)
+ - Single-kanji conversion is a rewriter (`SingleKanjiRewriter`, in `default_chain` after the symbol/number/emoji lookups and before the width/case variants): the whole reading as one kanji (たか → 高, 嵩, 鷹, …), exact match against the file's readings, so its rows are ordinary `CandidateSource::Rewriter` candidates near the tail of the mixed list and of the Ctrl+R view (behind the kana pair, ahead of the half-width katakana), with no source, cycle stop, or mode handling of their own. The data is `karukan-engine/data/single_kanji.yml`, one entry per kanji (`char`, `readings: [..]`, optional `description`): bootstrapped once by `scripts/single_kanji_porter.py` and hand-maintained since (the porter refuses to overwrite it), so there is no per-reading rank — for one reading the entries higher in the file come out first, and a kanji listed twice is merged. The note (`高の異体字`) is attached in `settle_candidates` (`single_kanji_description`), the funnel every list passes through — mixed, composing suggestions, source views — so the same kanji carries it from any source even though the dedup drops the rewriter row. Single kanji the user has committed before, under any reading, move up in order of use (`rank_by_use`, scores summed per surface by `LearningCache::surface_scores`), so 高 committed as こう heads the たか list; the ranking stays inside the single-kanji rows — `SingleKanjiRewriter` declares itself a catalog (`Rewriter::is_catalog`) and `RewriterChain::rewrite_ranked` ranks only such rewriters' rows — so ﾀｶ and the symbols keep the chain's order. Not ported: the noun-prefix insertion that needs segments and POS. User-facing doc: `docs/single-kanji.md`
+diff --git a/docs/configuration.md b/docs/configuration.md
+index fa52ec1..72175eb 100644
+--- a/docs/configuration.md
++++ b/docs/configuration.md
+@@ -116,12 +116,12 @@ candidate_window = "always"     # "conversion" にすると Space で変換を
+ 
+ ```toml
+ [display]
+-verbose = false                 # 補助テキストに詳細を出す（Ctrl+Shift+V で切替）
++verbose = false                 # 補助テキストに詳細を出す
+ ```
+ 
+ 補助テキストには既定では、変換に必要な情報だけが表示されます。入力モード、入力の状態、編集中の Chunk の読みと文字数カウンタ、選択中の候補がどこから来たか、候補のページ番号です。入力中と変換中で同じ形式です（[Chunking](chunking.md) 参照）。
+ 
+-開発や設定の調整で内部の動きを確認したいときは、`Ctrl+Shift+V` で詳細表示に切り替えます。押した時点で表示が変わります（起動時から有効にするには `[display] verbose = true`）。詳細表示では次の情報が加わります。
++開発や設定の調整で内部の動きを確認したいときは、`[display] verbose = true` で詳細表示にします（`Ctrl+Shift+V` での切り替えは、端末の貼り付けと同じキーなのでやめました）。詳細表示では次の情報が加わります。
+ 
+ | 項目 | 例 | 読み方 |
+ |------|-----|--------|
+diff --git a/docs/persona.md b/docs/persona.md
+index 8cafb0b..00f2363 100644
+--- a/docs/persona.md
++++ b/docs/persona.md
+@@ -22,4 +22,4 @@ persona = "プログラミング"
+ 
+ ## 設定したペルソナの確認
+ 
+-`Ctrl+Shift+V` の詳細表示（[設定](configuration.md#詳細表示verbose) 参照）で、補助テキストのモード表示にモデルへ渡している値が付きます（例: `⚡[あ]P:プログラミング`）。通常の表示には出ません。
++`[display] verbose = true` の詳細表示（[設定](configuration.md#詳細表示verbose) 参照）で、補助テキストのモード表示にモデルへ渡している値が付きます（例: `⚡[あ]P:プログラミング`）。通常の表示には出ません。
 diff --git a/karukan-engine/src/colloc.rs b/karukan-engine/src/colloc.rs
 new file mode 100644
 index 0000000..882cf3b
@@ -1957,7 +2192,7 @@ index 0000000..2c20046
 +    }
 +}
 diff --git a/karukan-engine/src/learning.rs b/karukan-engine/src/learning.rs
-index d65be71..52fac69 100644
+index d65be71..07774a4 100644
 --- a/karukan-engine/src/learning.rs
 +++ b/karukan-engine/src/learning.rs
 @@ -4,9 +4,10 @@
@@ -1973,7 +2208,7 @@ index d65be71..52fac69 100644
  use std::time::{SystemTime, UNIX_EPOCH};
  
  /// A single learned conversion entry.
-@@ -18,6 +19,31 @@ pub struct LearningEntry {
+@@ -18,6 +19,40 @@ pub struct LearningEntry {
      pub frequency: u32,
      /// Last selection time as Unix timestamp (seconds)
      pub last_access: u64,
@@ -1992,11 +2227,20 @@ index d65be71..52fac69 100644
 +/// `〈幹〉stem-reading` with the kanji of the stem as the surface, or
 +/// `×` and those kanji when the kana is wanted (`record_stem`).
 +const AFTER_MARK: &str = "〈前:";
++/// A word picked where the conversion shown had cut the kana into other
++/// words is kept under `〈切:WORD〉reading` too (`record_recut`): `WORD`
++/// is the word before it, `^` at the start of a sentence.
++const RECUT_MARK: &str = "〈切:";
 +const STEM_MARK: &str = "〈幹〉";
 +const AGAINST: char = '×';
 +
 +fn after_key(prev: &str, reading: &str) -> String {
 +    format!("{AFTER_MARK}{}〉{reading}", prev.replace('〉', ""))
++}
++
++fn recut_key(prev: &str, reading: &str) -> String {
++    let prev = if prev.is_empty() { "^" } else { prev };
++    format!("{RECUT_MARK}{}〉{reading}", prev.replace('〉', ""))
 +}
 +
 +fn file_stamp(path: &Path) -> Option<(SystemTime, u64)> {
@@ -2005,7 +2249,7 @@ index d65be71..52fac69 100644
  }
  
  /// Size limits for a [`LearningCache`].
-@@ -38,7 +64,7 @@ pub struct LearningConfig {
+@@ -38,7 +73,7 @@ pub struct LearningConfig {
  
  impl LearningConfig {
      /// Default for [`max_entries`](Self::max_entries).
@@ -2014,7 +2258,7 @@ index d65be71..52fac69 100644
      /// Default for [`max_surface_chars`](Self::max_surface_chars).
      pub const DEFAULT_MAX_SURFACE_CHARS: usize = 50;
  }
-@@ -52,26 +78,38 @@ impl Default for LearningConfig {
+@@ -52,26 +87,38 @@ impl Default for LearningConfig {
      }
  }
  
@@ -2059,7 +2303,7 @@ index d65be71..52fac69 100644
          }
      }
  
-@@ -83,7 +121,10 @@ impl LearningCache {
+@@ -83,7 +130,10 @@ impl LearningCache {
          if surface.chars().count() > self.max_surface_chars {
              return;
          }
@@ -2071,7 +2315,7 @@ index d65be71..52fac69 100644
          let entries = self.entries.entry(reading.to_string()).or_default();
  
          if let Some(entry) = entries.iter_mut().find(|e| e.surface == surface) {
-@@ -94,9 +135,196 @@ impl LearningCache {
+@@ -94,9 +144,264 @@ impl LearningCache {
                  surface: surface.to_string(),
                  frequency: 1,
                  last_access: now,
@@ -2154,6 +2398,46 @@ index d65be71..52fac69 100644
 +            .map(|e| e.surface.clone())
 +    }
 +
++    /// Record that the user picked `surface` for `reading` after the
++    /// word `prev` (empty: at the start of a sentence) where the
++    /// conversion shown had no word over those kana at all — it had cut
++    /// them into other words. Such a pick says more than which spelling
++    /// is wanted: that there is a word there.
++    pub fn record_recut(&mut self, prev: &str, reading: &str, surface: &str) {
++        if reading.is_empty() {
++            return;
++        }
++        self.record_chosen(&recut_key(prev, reading), surface);
++        // (Whatever the word before: for finding such sentences again.)
++        self.record_chosen(&format!("{RECUT_MARK}〉{reading}"), surface);
++    }
++
++    /// The spellings picked for `reading` against another cut of the
++    /// kana, after whatever word (`record_recut`).
++    pub fn recuts(&self, reading: &str) -> Vec<String> {
++        self.entries
++            .get(&format!("{RECUT_MARK}〉{reading}"))
++            .map(|entries| {
++                entries
++                    .iter()
++                    .filter(|e| e.chosen)
++                    .map(|e| e.surface.clone())
++                    .collect()
++            })
++            .unwrap_or_default()
++    }
++
++    /// What was last picked for `reading` after `prev` against another
++    /// cut of the kana (`record_recut`).
++    pub fn recut(&self, prev: &str, reading: &str) -> Option<String> {
++        self.entries
++            .get(&recut_key(prev, reading))?
++            .iter()
++            .filter(|e| e.chosen)
++            .max_by_key(|e| e.last_access)
++            .map(|e| e.surface.clone())
++    }
++
 +    /// Record how the user writes an inflecting word, whatever its form:
 +    /// the part of its reading that the kanji stand for and those kanji
 +    /// (す and 過 of 過ぎる, 過ぎた, 過ぎて), and whether they are wanted
@@ -2174,6 +2458,34 @@ index d65be71..52fac69 100644
 +            entries.retain(|e| e.surface != drop);
 +        }
 +        self.record_chosen(&key, keep);
++    }
++
++    /// How many times the kana was picked over the kanji `stem_surface`
++    /// of the stem reading `stem_reading` (`record_stem` with
++    /// `wanted = false`).
++    pub fn stem_refusals(&self, stem_reading: &str, stem_surface: &str) -> u32 {
++        self.entries
++            .get(&format!("{STEM_MARK}{stem_reading}"))
++            .and_then(|entries| {
++                entries
++                    .iter()
++                    .find(|e| e.surface.strip_prefix(AGAINST) == Some(stem_surface))
++            })
++            .map_or(0, |e| e.frequency)
++    }
++
++    /// The kanji wanted for the stem reading `stem_reading`, the ones
++    /// said last first (`record_stem`).
++    pub fn stems(&self, stem_reading: &str) -> Vec<String> {
++        let Some(entries) = self.entries.get(&format!("{STEM_MARK}{stem_reading}")) else {
++            return Vec::new();
++        };
++        let mut wanted: Vec<&LearningEntry> = entries
++            .iter()
++            .filter(|e| e.chosen && !e.surface.starts_with(AGAINST))
++            .collect();
++        wanted.sort_by_key(|e| std::cmp::Reverse(e.last_access));
++        wanted.into_iter().map(|e| e.surface.clone()).collect()
 +    }
 +
 +    /// Forget what was said about a stem (`record_stem`). Returns whether
@@ -2268,14 +2580,17 @@ index d65be71..52fac69 100644
      }
  
      /// Remove every learned entry that would resurface `surface` for input
-@@ -108,7 +336,13 @@ impl LearningCache {
+@@ -108,7 +413,16 @@ impl LearningCache {
      pub fn remove_suggestion(&mut self, reading: &str, surface: &str) -> bool {
          let mut removed = false;
          self.entries.retain(|r, entries| {
 -            if !r.starts_with(reading) {
 +            // What was learned for the reading after some word
 +            // (`record_after`) goes with it.
-+            let plain = match r.strip_prefix(AFTER_MARK) {
++            let plain = match r
++                .strip_prefix(AFTER_MARK)
++                .or_else(|| r.strip_prefix(RECUT_MARK))
++            {
 +                Some(rest) => rest.split_once('〉').map_or("", |(_, reading)| reading),
 +                None => r.as_str(),
 +            };
@@ -2283,7 +2598,7 @@ index d65be71..52fac69 100644
                  return true;
              }
              let before = entries.len();
-@@ -118,6 +352,7 @@ impl LearningCache {
+@@ -118,6 +432,7 @@ impl LearningCache {
          });
          if removed {
              self.dirty = true;
@@ -2291,7 +2606,7 @@ index d65be71..52fac69 100644
          }
          removed
      }
-@@ -159,11 +394,16 @@ impl LearningCache {
+@@ -159,11 +474,16 @@ impl LearningCache {
      pub fn prefix_lookup(&self, prefix: &str) -> Vec<(String, String, f64)> {
          let now = now_unix();
          let mut results: Vec<(String, String, f64)> = Vec::new();
@@ -2313,7 +2628,7 @@ index d65be71..52fac69 100644
              }
          }
          results.sort_by(|a, b| b.2.total_cmp(&a.2));
-@@ -200,6 +440,7 @@ impl LearningCache {
+@@ -200,6 +520,7 @@ impl LearningCache {
                  Err(_) => continue,
              };
  
@@ -2321,7 +2636,7 @@ index d65be71..52fac69 100644
              cache
                  .entries
                  .entry(reading.to_string())
-@@ -208,11 +449,14 @@ impl LearningCache {
+@@ -208,11 +529,14 @@ impl LearningCache {
                      surface: surface.to_string(),
                      frequency,
                      last_access,
@@ -2336,7 +2651,7 @@ index d65be71..52fac69 100644
          Ok(cache)
      }
  
-@@ -224,28 +468,33 @@ impl LearningCache {
+@@ -224,28 +548,33 @@ impl LearningCache {
              std::fs::create_dir_all(parent)?;
          }
  
@@ -2383,7 +2698,7 @@ index d65be71..52fac69 100644
          Ok(())
      }
  
-@@ -302,6 +551,200 @@ impl LearningCache {
+@@ -302,6 +631,229 @@ impl LearningCache {
      }
  }
  
@@ -2510,6 +2825,24 @@ index d65be71..52fac69 100644
 +        self.store().after(prev, reading)
 +    }
 +
++    /// Record a pick made against another cut of the kana (see
++    /// [`LearningCache::record_recut`]).
++    pub fn record_recut(&mut self, prev: &str, reading: &str, surface: &str) {
++        self.store().record_recut(prev, reading, surface);
++    }
++
++    /// What was last picked for `reading` after `prev` against another
++    /// cut of the kana.
++    pub fn recut(&self, prev: &str, reading: &str) -> Option<String> {
++        self.store().recut(prev, reading)
++    }
++
++    /// The spellings picked for `reading` against another cut of the
++    /// kana, after whatever word.
++    pub fn recuts(&self, reading: &str) -> Vec<String> {
++        self.store().recuts(reading)
++    }
++
 +    /// Record how the user writes an inflecting word in all its forms:
 +    /// the kanji of its stem are wanted, or the kana is.
 +    pub fn record_stem(&mut self, stem_reading: &str, stem_surface: &str, wanted: bool) {
@@ -2520,6 +2853,17 @@ index d65be71..52fac69 100644
 +    /// `stem_reading`, the kana is, or nothing was said.
 +    pub fn stem(&self, stem_reading: &str, stem_surface: &str) -> Option<bool> {
 +        self.store().stem(stem_reading, stem_surface)
++    }
++
++    /// The kanji wanted for the stem reading `stem_reading`, the ones
++    /// said last first.
++    pub fn stems(&self, stem_reading: &str) -> Vec<String> {
++        self.store().stems(stem_reading)
++    }
++
++    /// How many times the kana was picked over the kanji of a stem.
++    pub fn stem_refusals(&self, stem_reading: &str, stem_surface: &str) -> u32 {
++        self.store().stem_refusals(stem_reading, stem_surface)
 +    }
 +
 +    /// Forget what was said about a stem. Returns whether there was
@@ -2584,7 +2928,7 @@ index d65be71..52fac69 100644
  /// Compute a candidate score: recency-weighted with frequency bonus.
  ///
  /// Inspired by mozc's UserHistoryPredictor: recent selections rank higher,
-@@ -465,11 +908,13 @@ mod tests {
+@@ -465,11 +1017,13 @@ mod tests {
              surface: "A".to_string(),
              frequency: 1,
              last_access: now,
@@ -2598,7 +2942,7 @@ index d65be71..52fac69 100644
          };
          assert!(score(&recent, now) > score(&old, now));
      }
-@@ -481,11 +926,13 @@ mod tests {
+@@ -481,11 +1035,13 @@ mod tests {
              surface: "A".to_string(),
              frequency: 100,
              last_access: now,
@@ -2612,7 +2956,7 @@ index d65be71..52fac69 100644
          };
          assert!(score(&high_freq, now) > score(&low_freq, now));
      }
-@@ -633,3 +1080,191 @@ mod tests {
+@@ -633,3 +1189,210 @@ mod tests {
          assert_eq!(cache.entry_count(), 1);
      }
  }
@@ -2763,6 +3107,25 @@ index d65be71..52fac69 100644
 +    }
 +
 +    #[test]
++    fn a_pick_against_another_cut_is_kept_for_the_word_before_it() {
++        let mut cache = LearningCache::new(LearningConfig::default());
++        cache.record_recut("お前", "なに", "何");
++        cache.record_recut("", "なに", "何");
++        assert_eq!(cache.recut("お前", "なに").as_deref(), Some("何"));
++        // (The start of a sentence is a place too.)
++        assert_eq!(cache.recut("", "なに").as_deref(), Some("何"));
++        assert_eq!(cache.recut("君", "なに"), None);
++        assert_eq!(cache.recuts("なに"), ["何"]);
++        // Kept apart from the bare reading and from what follows a word.
++        assert!(cache.chosen("なに").is_empty());
++        assert_eq!(cache.after("お前", "なに"), None);
++        // Forgetting the word forgets these too.
++        assert!(cache.remove_suggestion("なに", "何"));
++        assert_eq!(cache.recut("お前", "なに"), None);
++        assert!(cache.recuts("なに").is_empty());
++    }
++
++    #[test]
 +    fn a_stem_is_wanted_in_kanji_or_in_kana_whichever_was_said_last() {
 +        let mut cache = LearningCache::new(LearningConfig::default());
 +        assert_eq!(cache.stem("す", "過"), None);
@@ -2831,7 +3194,7 @@ index 7305509..42b65a3 100644
  pub use rewriter::{
      AlphabetRewriter, DateConfig, DatePhrase, DateRewriter, EmojiRewriter,
 diff --git a/karukan-im/core/config/default.toml b/karukan-im/core/config/default.toml
-index a87bbf0..4662f40 100644
+index a87bbf0..4342d10 100644
 --- a/karukan-im/core/config/default.toml
 +++ b/karukan-im/core/config/default.toml
 @@ -3,20 +3,29 @@
@@ -2877,7 +3240,7 @@ index a87bbf0..4662f40 100644
  # 別候補の本数（ビーム幅）
  beam_width = 3
  # メインモデルの推論がこの時間(ms)を超えたらlight_modelに自動切替(0で無効)
-@@ -57,6 +66,78 @@ light_model = "jinen-v2-xsmall-q8"
+@@ -57,6 +66,91 @@ light_model = "jinen-v2-xsmall-q8"
  n_threads = 4
  # 起動時にライブ変換を有効にする（Ctrl+Shift+L で実行中も切替可能）
  live_conversion = true
@@ -2909,6 +3272,19 @@ index a87bbf0..4662f40 100644
 +# （過ぎる を一度選べば、過ぎた・過ぎて・過ぎない も漢字になる）。逆に、漢字になった言葉のかなを
 +# 一度選べば、その言葉は活用した形も含めてかなのままになる。
 +kanji_preference = 0.0
++# 「自分で登録した辞書」のファイル名の始まり。~/.local/share/karukan-im/user_dicts/ の中で、
++# 名前がこの文字で始まるファイル（setup.sh が置く 00-KDE-IME.txt など）は、配られた辞書ではなく
++# 自分で一語ずつ登録した辞書として扱う。そこに書いた言葉は「その読みで一度選んだ言葉」と同じ重みになり、
++# ライブ変換でも文の中でも先に出る（とうじ → 甚爾）。AI がその漢字を見たことが無くても関係ない。
++# 同じ読みの別の言葉（当時）を候補から選べば、選んだほうが先に出るようになり、登録した言葉は2番目になる。
++# "" にすると、どの辞書も特別扱いしない。
++own_dictionary = "00-"
++# 「あなたが書いている作品の言葉の辞書」のファイル名の始まり。user_dicts の中で、名前がこの文字で始まるファイル
++# （辞書セットの setup.sh が、あなたの辞書と学習記録から作品を見つけて作る 01-topics.txt）の言葉は、
++# AI が一度も見たことの無い名前でも「よく使う普通の言葉」と同じ重さで並ぶ。
++# じょうご → 漏瑚 は、めずらしい 上戸・漏斗 より先に出る。ゆき は 雪 が先で、由基 はその次。
++# 候補から一度選べば、選んだ言葉が先になる（ほかの学習と同じ）。"" にすると、どの辞書も特別扱いしない。
++topic_dictionary = "01-"
 +# 単語のラティス（lattice.bin。辞書セットの setup.sh が作る）を使うか。
 +# ラティス（lattice = 格子）とは、読みのどの位置からどの単語が始まれるかを全部並べた表のこと。
 +# 単語ごとの「よく使われるか」と、品詞どうしの「つながりやすさ」（どちらも Mozc の辞書のデータ）から、
@@ -2956,7 +3332,7 @@ index a87bbf0..4662f40 100644
  # ユーザー辞書: ~/.local/share/karukan-im/user_dicts/ に辞書ファイルを配置（Mozc TSV or KRKN binary）
  
  # 変換モデル。model / light_model はここのキーを参照する。値は 2 通り:
-@@ -79,8 +160,9 @@ jinen-v1-xsmall-q5 = { repo = "togatogah/jinen-v1-xsmall.gguf", filename = "jine
+@@ -79,14 +173,15 @@ jinen-v1-xsmall-q5 = { repo = "togatogah/jinen-v1-xsmall.gguf", filename = "jine
  [learning]
  # 変換学習を有効にする
  enabled = true
@@ -2968,11 +3344,27 @@ index a87bbf0..4662f40 100644
  # 学習する変換結果の最大文字数
  max_surface_chars = 50
  
+ [display]
+ # 補助テキストに詳細（別候補の範囲・推論時間・モデル名・文脈）を表示する。
+-# Ctrl+Shift+V でいつでも切り替えられる。
++# （前は Ctrl+Shift+V で切り替えられたが、端末の貼り付けと同じキーなのでやめた。ここで決める。）
+ verbose = false
+ # 候補ウィンドウをいつ開くか。"always" は入力中から常時、"conversion" は Space で
+ # 変換を始めてから。絵文字モードの候補は設定に関わらず出る。
 diff --git a/karukan-im/core/src/config/settings.rs b/karukan-im/core/src/config/settings.rs
-index 7dd6a0c..0e0a500 100644
+index 7dd6a0c..eb0c079 100644
 --- a/karukan-im/core/src/config/settings.rs
 +++ b/karukan-im/core/src/config/settings.rs
-@@ -212,6 +212,46 @@ pub struct ConversionSettings {
+@@ -128,7 +128,7 @@ pub enum CandidateWindow {
+ /// Aux-line settings
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+ pub struct DisplaySettings {
+-    /// Start with the detailed aux line (Ctrl+Shift+V toggles it live):
++    /// Show the detailed aux line:
+     /// which part the alternatives cover, inference timing, the model that
+     /// ran, and the context handed to it.
+     pub verbose: bool,
+@@ -212,6 +212,67 @@ pub struct ConversionSettings {
      pub n_threads: u32,
      /// Enable live conversion at startup (Ctrl+Shift+L still toggles at runtime)
      pub live_conversion: bool,
@@ -3008,6 +3400,27 @@ index 7dd6a0c..0e0a500 100644
 +    /// apart, per nat of what it says. 0 turns it off.
 +    #[serde(default = "default_collocation")]
 +    pub collocation: f32,
++    /// Which files of `user_dicts/` are the user's own dictionary — the
++    /// words they registered by hand, as opposed to dictionaries that
++    /// came in a package: those whose name starts with this. A word of
++    /// it counts as one the user picked for its reading. Empty: none.
++    #[serde(default = "default_own_dictionary")]
++    pub own_dictionary: String,
++    /// Which files of `user_dicts/` hold the words of what the user
++    /// writes about (the names and terms of a story, a game): those
++    /// whose name starts with this. A word of them is weighed as an
++    /// everyday word of middling frequency, whatever the model makes of
++    /// a name it has never read. Empty: none.
++    #[serde(default = "default_topic_dictionary")]
++    pub topic_dictionary: String,
++}
++
++fn default_topic_dictionary() -> String {
++    "01-".to_string()
++}
++
++fn default_own_dictionary() -> String {
++    "00-".to_string()
 +}
 +
 +fn default_collocation() -> f32 {
@@ -3019,7 +3432,7 @@ index 7dd6a0c..0e0a500 100644
  }
  
  /// Learning cache settings
-@@ -407,9 +447,11 @@ mod tests {
+@@ -407,9 +468,13 @@ mod tests {
          let settings = Settings::default();
          assert_eq!(settings.conversion.num_candidates, 9);
          assert!(settings.conversion.use_context);
@@ -3029,11 +3442,13 @@ index 7dd6a0c..0e0a500 100644
 -        assert_eq!(settings.learning.max_entries, 10000);
 +        assert!(settings.conversion.lattice);
 +        assert_eq!(settings.conversion.collocation, 3.0);
++        assert_eq!(settings.conversion.own_dictionary, "00-");
++        assert_eq!(settings.conversion.topic_dictionary, "01-");
 +        assert_eq!(settings.learning.max_entries, 100000);
          assert_eq!(settings.learning.max_surface_chars, 50);
      }
  
-@@ -487,7 +529,7 @@ beam_width = 5
+@@ -487,7 +552,7 @@ beam_width = 5
          .unwrap();
  
          let settings = Settings::load_from(file.path()).unwrap();
@@ -3042,7 +3457,7 @@ index 7dd6a0c..0e0a500 100644
          assert_eq!(settings.conversion.beam_width, 5);
      }
  
-@@ -507,7 +549,7 @@ max_surface_chars = 10
+@@ -507,7 +572,7 @@ max_surface_chars = 10
          let settings = Settings::load_from(file.path()).unwrap();
          assert_eq!(settings.learning.max_surface_chars, 10);
          assert!(settings.learning.enabled);
@@ -3051,7 +3466,7 @@ index 7dd6a0c..0e0a500 100644
      }
  
      #[test]
-@@ -588,6 +630,45 @@ use_context = false
+@@ -588,6 +653,45 @@ use_context = false
          assert!(!settings.conversion.use_context);
      }
  
@@ -3097,7 +3512,7 @@ index 7dd6a0c..0e0a500 100644
      #[test]
      fn test_user_dict_dir() {
          let dir = Settings::user_dict_dir();
-@@ -614,7 +695,7 @@ num_candidates = 3
+@@ -614,7 +718,7 @@ num_candidates = 3
          assert_eq!(settings.conversion.num_candidates, 3);
          // Should use default for unspecified values
          assert!(settings.conversion.use_context);
@@ -3106,7 +3521,7 @@ index 7dd6a0c..0e0a500 100644
      }
  
      #[test]
-@@ -735,7 +816,7 @@ num_candidates = 5
+@@ -735,7 +839,7 @@ num_candidates = 5
  
          let path = file.path().to_path_buf();
          let settings = Settings::load_from(&path).unwrap();
@@ -3132,7 +3547,7 @@ index a4e7f0b..dc2266a 100644
      pub fn set_cursor(&mut self, cursor: usize) {
          self.cursor = cursor.min(self.candidates.len().saturating_sub(1));
 diff --git a/karukan-im/core/src/core/engine/chunk/mod.rs b/karukan-im/core/src/core/engine/chunk/mod.rs
-index 04945af..abf3875 100644
+index 04945af..475fafb 100644
 --- a/karukan-im/core/src/core/engine/chunk/mod.rs
 +++ b/karukan-im/core/src/core/engine/chunk/mod.rs
 @@ -50,7 +50,7 @@ impl InputMethodEngine {
@@ -3144,7 +3559,96 @@ index 04945af..abf3875 100644
          let groups = self.split_chunks(chars);
          let mut chunks: Vec<ComposingChunk> = Vec::new();
          let mut combined = String::new();
-@@ -127,7 +127,21 @@ impl InputMethodEngine {
+@@ -93,14 +93,87 @@ impl InputMethodEngine {
+     /// Split `chars` with the engine's configured rules. The single place
+     /// the settings and the manual breaks meet [`group_chunks`], so a new
+     /// rule reaches every caller at once.
++    ///
++    /// A chunk that reached the length cap would end wherever the cap
++    /// falls, in the middle of a word as often as not (…映画を観るこ｜とに
++    /// しました, converted as 観る子・とにしました). With the lattice it
++    /// ends on the last phrase before the cap instead (`word_cut`).
+     fn split_chunks(&self, chars: &[char]) -> Vec<String> {
++        /// Chunks of one composition moved to a word's end, at most.
++        const MOVED: usize = 16;
+         let limits = ChunkLimits {
+             chars: self.chunk_chars(),
+             symbols: self.config.chunk_symbols,
+             digits: self.config.chunk_digits,
+             alphabets: self.config.chunk_alphabets,
+         };
+-        group_chunks(chars, limits, &self.chunk_breaks)
++        let mut breaks = self.chunk_breaks.clone();
++        let mut chunks = group_chunks(chars, limits, &breaks);
++        if self.dicts.lattice.is_none() {
++            return chunks;
++        }
++        for _ in 0..MOVED {
++            // The first chunk the cap ended, with more Japanese after it.
++            let mut start = 0;
++            let mut moved = None;
++            for (at, chunk) in chunks.iter().enumerate() {
++                let len = chunk.chars().count();
++                let end = start + len;
++                let capped = len >= limits.chars
++                    && !breaks.contains(&end)
++                    && chunk.chars().next_back().is_some_and(is_japanese)
++                    && chunks
++                        .get(at + 1)
++                        .and_then(|next| next.chars().next())
++                        .is_some_and(is_japanese);
++                if capped && let Some(cut) = self.word_cut(chunk) {
++                    moved = Some(start + cut);
++                    break;
++                }
++                start = end;
++            }
++            let Some(at) = moved else {
++                break;
++            };
++            breaks.push(at);
++            breaks.sort_unstable();
++            chunks = group_chunks(chars, limits, &breaks);
++        }
++        chunks
++    }
++
++    /// Where a chunk that the length cap ended should end instead: after
++    /// the last phrase (文節) of the lattice's cheapest reading of it
++    /// that leaves at least `TAIL` characters for the next chunk — the
++    /// last word before the cap may be the beginning of a longer one —
++    /// and at least half of the chunk in place. `None` when there is no
++    /// such place. The same reading gives the same cut, so the chunks
++    /// before the caret stay as they are while more is typed.
++    fn word_cut(&self, chunk: &str) -> Option<usize> {
++        const TAIL: usize = 4;
++        const KEPT: usize = 256;
++        if let Some(known) = self.word_cuts.borrow().get(chunk) {
++            return *known;
++        }
++        let len = chunk.chars().count();
++        let cut = self.lattice_with(chunk, false, false).and_then(|lattice| {
++            let best = lattice
++                .nbest(super::lattice::Edge::Open, super::lattice::Edge::Open, 1)
++                .into_iter()
++                .next()?;
++            lattice
++                .phrases(&lattice.apart(&best))
++                .into_iter()
++                .map(|phrase| phrase.reading.end)
++                .filter(|end| *end + TAIL <= len && *end * 2 >= len)
++                .max()
++        });
++        let mut known = self.word_cuts.borrow_mut();
++        if known.len() >= KEPT {
++            known.clear();
++        }
++        known.insert(chunk.to_string(), cut);
++        cut
+     }
+ 
+     /// Top-1 conversion of `chars` on the same chunk grid live conversion
+@@ -127,7 +200,21 @@ impl InputMethodEngine {
      ) -> ComposingChunk {
          let converted = if reading.chars().any(is_japanese) {
              let lctx = self.lctx_for(base_ctx, combined);
@@ -3169,10 +3673,10 @@ index 04945af..abf3875 100644
          };
 diff --git a/karukan-im/core/src/core/engine/colloc.rs b/karukan-im/core/src/core/engine/colloc.rs
 new file mode 100644
-index 0000000..a40eb6c
+index 0000000..5143b84
 --- /dev/null
 +++ b/karukan-im/core/src/core/engine/colloc.rs
-@@ -0,0 +1,768 @@
+@@ -0,0 +1,779 @@
 +//! Collocations in the ranking: which of several words read alike goes
 +//! with the words around it.
 +//!
@@ -3645,8 +4149,19 @@ index 0000000..a40eb6c
 +    /// everyday word picked once among everyday namesakes is: the pick
 +    /// says the user writes that word too, not that a cat is bought and
 +    /// never kept.)
++    ///
++    /// A word that is only in the user's dictionary, never picked, is up
++    /// for it: はち is 捌 to someone who registered it, and still 蜂 in
++    /// 蜂に刺された — it gives way where the words around are plainly
++    /// for another, as any word the data cannot speak about does.
++    ///
++    /// So is a word of the lattice data that was picked (飴): the data
++    /// counts such a word, and 明日は雨が降る is what it is there to say.
 +    fn is_users_own(lattice: &Lattice, node: &Node) -> bool {
-+        node.learned > 0.0 && !Self::has_everyday_namesake(lattice, node)
++        node.learned > 0.0
++            && !Self::has_everyday_namesake(lattice, node)
++            && (node.picked || !node.own)
++            && (node.origin != Origin::Data || node.own)
 +    }
 +
 +    /// What the collocation data says about each of a pool of sentences
@@ -3942,7 +4457,7 @@ index 0000000..a40eb6c
 +    }
 +}
 diff --git a/karukan-im/core/src/core/engine/conversion.rs b/karukan-im/core/src/core/engine/conversion.rs
-index c694793..d6acc60 100644
+index c694793..5688de8 100644
 --- a/karukan-im/core/src/core/engine/conversion.rs
 +++ b/karukan-im/core/src/core/engine/conversion.rs
 @@ -2,7 +2,7 @@
@@ -3974,7 +4489,7 @@ index c694793..d6acc60 100644
  }
  
  impl DictionaryHits {
-@@ -48,6 +48,103 @@ enum TailConstraint {
+@@ -48,6 +48,144 @@ enum TailConstraint {
      Dead,
  }
  
@@ -4068,6 +4583,47 @@ index c694793..d6acc60 100644
 +    false
 +}
 +
++/// Whether `surface` has kana that do not spell `reading`: な〜ん, なァに
++/// and 何あに, which the system dictionary lists for なに. Such an entry
++/// is a nickname or a drawn-out way of saying the word that somebody
++/// tagged with the plain word's reading; offered for なに it is a
++/// candidate for something that was not typed.
++///
++/// A spelling all in kana must be the reading, in hiragana or katakana,
++/// and nothing else: トモダチ☆★ and ありがとう・・・ are the reading
++/// with decoration, which nobody typed either. One with kanji must have
++/// its kana in the reading, in their order (食べる in たべる).
++pub(super) fn misspells(reading: &str, surface: &str) -> bool {
++    let is_kana = |c: char| matches!(c, '\u{3041}'..='\u{3094}' | '\u{30A1}'..='\u{30F4}' | 'ー');
++    if !reading.chars().all(is_kana) {
++        return false;
++    }
++    let mut spelled: Vec<char> = Vec::new();
++    let (mut other, mut marks) = (false, false);
++    for c in surface.chars() {
++        if is_kana(c) {
++            spelled.push(match c {
++                '\u{30A1}'..='\u{30F4}' => char::from_u32(c as u32 - 0x60).unwrap_or(c),
++                _ => c,
++            });
++        } else if c.is_alphanumeric() {
++            other = true;
++        } else if !"・＝=゠ 　".contains(c) {
++            // (The marks inside a name are part of how it is written:
++            // レオナルド・ダ・ヴィンチ.)
++            marks = true;
++        }
++    }
++    if spelled.is_empty() {
++        return false;
++    }
++    if !other {
++        return marks || !spelled.iter().copied().eq(reading.chars());
++    }
++    let mut rest = reading.chars();
++    !spelled.iter().all(|c| rest.any(|r| r == *c))
++}
++
 +/// What `alphabet_candidates = false` keeps out of a kana reading's model
 +/// answers: English-only text and romaji fragments.
 +pub(super) fn is_unwanted_latin(reading: &str, text: &str) -> bool {
@@ -4078,7 +4634,7 @@ index c694793..d6acc60 100644
  /// Mozc-style width/script annotation for a pure-kana candidate, or `None`
  /// if the text mixes scripts or contains kanji/punctuation. Used to label
  /// `あ` / `ア` / `ｱ` candidates in the conversion list.
-@@ -66,13 +163,13 @@ pub(super) fn width_annotation(text: &str) -> Option<&'static str> {
+@@ -66,13 +204,13 @@ pub(super) fn width_annotation(text: &str) -> Option<&'static str> {
  /// Two push paths exist: [`push`] dedups by text (skips duplicates), and
  /// [`push_force`] always inserts (used for learning candidates that should
  /// appear at the top even if a later source re-emits the same text).
@@ -4094,7 +4650,7 @@ index c694793..d6acc60 100644
          Self {
              candidates: Vec::new(),
              seen: HashSet::new(),
-@@ -80,7 +177,7 @@ impl CandidateBuilder {
+@@ -80,7 +218,7 @@ impl CandidateBuilder {
      }
  
      /// Push a candidate if its text hasn't been seen yet.
@@ -4103,7 +4659,7 @@ index c694793..d6acc60 100644
          if self.seen.insert(ac.text.clone()) {
              self.candidates.push(ac);
          }
-@@ -118,6 +215,7 @@ impl InputMethodEngine {
+@@ -118,6 +256,7 @@ impl InputMethodEngine {
          // displayed candidate survives even if re-inference diverges.
          let prev_suggest_text = self.live_text_with_pending();
          self.live.shown = false;
@@ -4111,9 +4667,12 @@ index c694793..d6acc60 100644
  
          if reading.is_empty() {
              return EngineResult::consumed();
-@@ -141,6 +239,33 @@ impl InputMethodEngine {
+@@ -139,8 +278,49 @@ impl InputMethodEngine {
+         {
+             candidates.insert(
                  0,
-                 AnnotatedCandidate::new(prev_suggest_text, CandidateSource::Model),
+-                AnnotatedCandidate::new(prev_suggest_text, CandidateSource::Model),
++                AnnotatedCandidate::new(prev_suggest_text.clone(), CandidateSource::Model),
              );
 +        } else if candidates
 +            .first()
@@ -4127,12 +4686,26 @@ index c694793..d6acc60 100644
 +            candidates.insert(0, shown);
 +        }
 +
-+        // What a choice is compared with when it is learned is the
-+        // candidate the list opens on, whichever step put it there.
++        // What a choice is compared with when it is learned is what was
++        // on the screen before Space — the live conversion's text — and
++        // without one the candidate the list opens on, whichever step put
++        // it there. (The list may open on another text than the screen
++        // showed: a word of the user's dictionary for the whole reading
++        // comes first. Taking that one with Enter is a choice against
++        // what live conversion had put, and is learned as one.)
++        let on_screen = (!prev_suggest_text.is_empty()).then_some(prev_suggest_text.as_str());
 +        if let Some(memo) = &mut self.rank_memo
-+            && let Some(tail) = candidates
-+                .first()
-+                .and_then(|first| first.text.strip_prefix(memo.prefix.as_str()))
++            && let Some(tail) = on_screen
++                .and_then(|text| text.strip_prefix(memo.prefix.as_str()))
++                .filter(|tail| {
++                    memo.paths.contains_key(*tail)
++                        || memo.lattice.price(tail, memo.left, memo.right).is_some()
++                })
++                .or_else(|| {
++                    candidates
++                        .first()
++                        .and_then(|first| first.text.strip_prefix(memo.prefix.as_str()))
++                })
 +        {
 +            if !memo.paths.contains_key(tail)
 +                && let Some(path) = memo.lattice.price(tail, memo.left, memo.right)
@@ -4145,7 +4718,7 @@ index c694793..d6acc60 100644
          }
  
          if candidates.is_empty() {
-@@ -226,6 +351,14 @@ impl InputMethodEngine {
+@@ -226,6 +406,22 @@ impl InputMethodEngine {
          let mut exact = Vec::new();
          let mut predictive = Vec::new();
          let mut seen = HashSet::new();
@@ -4156,20 +4729,31 @@ index c694793..d6acc60 100644
 +        // (WHITE FANG 465): keep them.
 +        let drop_latin =
 +            !self.config.alphabet_candidates && has_kana(reading) && !is_character_query(reading);
-+        let wanted = |surface: &str| !(drop_latin && is_latin_only(surface));
++        // (da・ka・ra is Latin letters with marks between them.)
++        let latin = |surface: &str| {
++            is_latin_only(surface)
++                || (surface.chars().any(|c| c.is_ascii_alphabetic())
++                    && surface
++                        .chars()
++                        .all(|c| c.is_ascii() || !c.is_alphanumeric()))
++        };
++        let wanted = |surface: &str| !(drop_latin && latin(surface));
  
          // Exact matches, user dictionary first — only when no romaji tail
          // is pending (an exact hit on the base would ignore the typed
-@@ -241,7 +374,7 @@ impl InputMethodEngine {
+@@ -241,7 +437,10 @@ impl InputMethodEngine {
                  if exact.len() >= limit {
                      break;
                  }
 -                if seen.insert(cand.surface.clone()) {
-+                if wanted(&cand.surface) && seen.insert(cand.surface.clone()) {
++                // (The user's dictionaries say what they say.)
++                let junk =
++                    source == CandidateSource::Dictionary && misspells(reading, &cand.surface);
++                if !junk && wanted(&cand.surface) && seen.insert(cand.surface.clone()) {
                      exact.push(AnnotatedCandidate::new(cand.surface.clone(), source));
                  }
              }
-@@ -252,7 +385,8 @@ impl InputMethodEngine {
+@@ -252,7 +451,8 @@ impl InputMethodEngine {
          // rides on the candidate so selecting it commits and records under
          // the right key.
          let constraint = self.tail_constraint(pending);
@@ -4179,7 +4763,7 @@ index c694793..d6acc60 100644
              && !matches!(constraint, TailConstraint::Dead)
          {
              let mut budget = predictive_limit;
-@@ -272,7 +406,7 @@ impl InputMethodEngine {
+@@ -272,7 +472,7 @@ impl InputMethodEngine {
                      if budget == 0 || exact.len() + predictive.len() >= limit {
                          break;
                      }
@@ -4188,7 +4772,7 @@ index c694793..d6acc60 100644
                          budget -= 1;
                          predictive.push(
                              AnnotatedCandidate::new(m.candidate.surface.clone(), source)
-@@ -323,26 +457,105 @@ impl InputMethodEngine {
+@@ -323,26 +523,105 @@ impl InputMethodEngine {
          // just means no model candidates: symbol-only and early keystrokes
          // still get dictionary/rewriter/fallback candidates. Loading here
          // synchronously would block the key-event thread on the download.
@@ -4303,7 +4887,7 @@ index c694793..d6acc60 100644
  
          // 2. Exact user dictionary matches: what the user registered for
          //    this very reading outranks the model.
-@@ -362,7 +575,236 @@ impl InputMethodEngine {
+@@ -362,7 +641,236 @@ impl InputMethodEngine {
              builder.push(ac);
          }
  
@@ -4541,7 +5125,7 @@ index c694793..d6acc60 100644
          if candidates.is_empty() {
              // No literal fallback in emoji mode: `:smile` must not outrank
              // the 😄 surfaced by the rewriter step below.
-@@ -374,17 +816,72 @@ impl InputMethodEngine {
+@@ -374,17 +882,72 @@ impl InputMethodEngine {
              }
          } else {
              for text in candidates {
@@ -4618,7 +5202,7 @@ index c694793..d6acc60 100644
              builder.push(ac);
          }
  
-@@ -392,8 +889,14 @@ impl InputMethodEngine {
+@@ -392,8 +955,14 @@ impl InputMethodEngine {
          // shows rewriter (emoji) candidates only — no kana pair, like an
          // emoji picker; Enter in Composing still commits the literal query.
          if self.mode.current() != InputMode::Emoji {
@@ -4635,7 +5219,7 @@ index c694793..d6acc60 100644
          }
          // Date/time candidates sit above the width/kana variants; like the
          // rewriters they derive from the typed reading alone.
-@@ -405,12 +908,21 @@ impl InputMethodEngine {
+@@ -405,12 +974,21 @@ impl InputMethodEngine {
          }
          // Rewriters run on the typed reading only; running them on other
          // sources' candidates would emit variants nobody asked for.
@@ -4658,7 +5242,7 @@ index c694793..d6acc60 100644
  
          // 8. Back-fill descriptions. Symbol names are Fallback-only —
          //    model/dict/learning candidates must not inherit labels like
-@@ -430,7 +942,11 @@ impl InputMethodEngine {
+@@ -430,7 +1008,11 @@ impl InputMethodEngine {
                  .map(str::to_string);
          }
  
@@ -4671,7 +5255,7 @@ index c694793..d6acc60 100644
      }
  
      /// Look up learning cache candidates for a reading (exact + prefix match, max 3).
-@@ -477,7 +993,11 @@ impl InputMethodEngine {
+@@ -477,7 +1059,11 @@ impl InputMethodEngine {
          }
  
          // Prefix match (predictive), narrowed to the kana the tail can
@@ -4684,7 +5268,7 @@ index c694793..d6acc60 100644
          for (full_reading, surface, _score) in cache.prefix_lookup(reading) {
              if candidates.len() >= max {
                  break;
-@@ -590,6 +1110,11 @@ impl InputMethodEngine {
+@@ -590,6 +1176,11 @@ impl InputMethodEngine {
          if key.modifiers.alt_key {
              return EngineResult::not_consumed();
          }
@@ -4696,7 +5280,7 @@ index c694793..d6acc60 100644
          match key.keysym {
              Keysym::RETURN => self.commit_conversion(),
              // Ctrl+M commits like Enter, matching mozc's MS-IME keymap.
-@@ -689,10 +1214,14 @@ impl InputMethodEngine {
+@@ -689,10 +1280,14 @@ impl InputMethodEngine {
                      }
                  }
  
@@ -4714,7 +5298,7 @@ index c694793..d6acc60 100644
                      return self.refine_through_composing(key);
                  }
  
-@@ -704,6 +1233,57 @@ impl InputMethodEngine {
+@@ -704,6 +1299,57 @@ impl InputMethodEngine {
          }
      }
  
@@ -4772,7 +5356,7 @@ index c694793..d6acc60 100644
      /// Feed a refining keystroke (printable char, Backspace) through the
      /// composing path, then re-enter the conversion with the previous
      /// source filter if one was active. With a filter the composing render
-@@ -749,6 +1329,11 @@ impl InputMethodEngine {
+@@ -749,6 +1395,11 @@ impl InputMethodEngine {
  
      /// Get selected text and reading from conversion state, or None if not in conversion
      pub(super) fn selected_conversion_info(&self) -> Option<(String, Option<String>)> {
@@ -4784,7 +5368,7 @@ index c694793..d6acc60 100644
          match &self.state {
              InputState::Conversion {
                  candidates,
-@@ -779,16 +1364,28 @@ impl InputMethodEngine {
+@@ -779,16 +1430,29 @@ impl InputMethodEngine {
          if self.mode.current() == InputMode::Emoji {
              return;
          }
@@ -4812,10 +5396,11 @@ index c694793..d6acc60 100644
 +                    self.record_learning(reading, text);
 +                }
 +            }
++            self.remember_recent(reading, text);
          }
          self.end_composition();
      }
-@@ -839,10 +1436,20 @@ impl InputMethodEngine {
+@@ -839,10 +1503,20 @@ impl InputMethodEngine {
          let Some(reading) = self.state.reading().map(str::to_string) else {
              return EngineResult::consumed();
          };
@@ -4877,7 +5462,7 @@ index 1046f26..1adf017 100644
      }
  
 diff --git a/karukan-im/core/src/core/engine/init.rs b/karukan-im/core/src/core/engine/init.rs
-index aa0ca67..4b0ea3b 100644
+index aa0ca67..441eb03 100644
 --- a/karukan-im/core/src/core/engine/init.rs
 +++ b/karukan-im/core/src/core/engine/init.rs
 @@ -1,6 +1,8 @@
@@ -4906,17 +5491,22 @@ index aa0ca67..4b0ea3b 100644
  /// Converters produced by the background model-loading thread, handed to the
  /// engine through the `model_loading` channel.
  pub(super) struct LoadedConverters {
-@@ -86,6 +79,9 @@ impl InputMethodEngine {
+@@ -85,7 +78,13 @@ impl InputMethodEngine {
+         );
  
          self.init_system_dictionary(settings.conversion.dict_path.as_deref());
-         self.init_user_dictionaries();
+-        self.init_user_dictionaries();
++        self.init_user_dictionaries(
++            &settings.conversion.own_dictionary,
++            &settings.conversion.topic_dictionary,
++        );
 +        if settings.conversion.lattice {
 +            self.init_lattice();
 +        }
          self.init_learning_cache(
              settings.learning.enabled,
              LearningConfig {
-@@ -198,13 +194,99 @@ impl InputMethodEngine {
+@@ -198,13 +197,99 @@ impl InputMethodEngine {
              return;
          }
  
@@ -4978,9 +5568,8 @@ index aa0ca67..4b0ea3b 100644
 +                let data = Arc::new(data);
 +                *slot = Some((key, Arc::downgrade(&data)));
 +                self.dicts.lattice = Some(data);
-             }
-             Err(e) => {
--                debug!("Failed to load system dictionary from {:?}: {}", path, e);
++            }
++            Err(e) => {
 +                tracing::warn!("Failed to load lattice data from {:?}: {:#}", path, e);
 +            }
 +        }
@@ -5015,13 +5604,14 @@ index aa0ca67..4b0ea3b 100644
 +                let data = Arc::new(data);
 +                *slot = Some((key, Arc::downgrade(&data)));
 +                self.dicts.colloc = Some(data);
-+            }
-+            Err(e) => {
+             }
+             Err(e) => {
+-                debug!("Failed to load system dictionary from {:?}: {}", path, e);
 +                tracing::warn!("Failed to load collocation data from {:?}: {:#}", path, e);
              }
          }
      }
-@@ -221,11 +303,13 @@ impl InputMethodEngine {
+@@ -221,11 +306,13 @@ impl InputMethodEngine {
              return;
          }
  
@@ -5037,7 +5627,7 @@ index aa0ca67..4b0ea3b 100644
                          path,
                          cache.entry_count()
                      );
-@@ -236,10 +320,6 @@ impl InputMethodEngine {
+@@ -236,10 +323,6 @@ impl InputMethodEngine {
                      LearningCache::new(config)
                  }
              },
@@ -5048,7 +5638,19 @@ index aa0ca67..4b0ea3b 100644
              None => {
                  debug!("Could not determine learning cache path");
                  LearningCache::new(config)
-@@ -260,12 +340,6 @@ impl InputMethodEngine {
+@@ -255,17 +338,17 @@ impl InputMethodEngine {
+     /// order; earlier files have higher priority after merging.
+     ///
+     /// Default directory: `~/.local/share/karukan-im/user_dicts/`
+-    pub fn init_user_dictionaries(&mut self) {
++    ///
++    /// The files whose name starts with `own` (not empty) are loaded a
++    /// second time on their own: the user's own dictionary (see
++    /// `Dictionaries::own`). Those whose name starts with `topic`
++    /// likewise: the words of what the user writes about
++    /// (`Dictionaries::topic`).
++    pub fn init_user_dictionaries(&mut self, own: &str, topic: &str) {
+         if self.dicts.user.is_some() {
              return;
          }
  
@@ -5061,7 +5663,7 @@ index aa0ca67..4b0ea3b 100644
          let Some(dir) = Settings::user_dict_dir() else {
              debug!("Could not determine user dictionary directory");
              return;
-@@ -297,40 +371,88 @@ impl InputMethodEngine {
+@@ -297,40 +380,114 @@ impl InputMethodEngine {
          // Sort for deterministic load order (alphabetical)
          paths.sort();
  
@@ -5071,6 +5673,30 @@ index aa0ca67..4b0ea3b 100644
 -                Ok(dict) => {
 -                    debug!("User dictionary loaded from {:?}", path);
 -                    dicts.push(dict);
++        let starting_with = |prefix: &str| -> Vec<&std::path::PathBuf> {
++            paths
++                .iter()
++                .filter(|path| {
++                    !prefix.is_empty()
++                        && path
++                            .file_name()
++                            .is_some_and(|name| name.to_string_lossy().starts_with(prefix))
++                })
++                .collect()
++        };
++        let load = |slot: &'static DictSlot, some: Vec<&std::path::PathBuf>| {
++            let key = some.iter().map(|path| file_stamp(path)).collect();
++            shared_dictionary(slot, key, || {
++                let dicts: Vec<Dictionary> = some
++                    .iter()
++                    .filter_map(|path| Dictionary::load_auto(path).ok())
++                    .collect();
++                Dictionary::merge(dicts).ok().flatten()
++            })
++        };
++        self.dicts.own = load(&OWN_DICTS, starting_with(own));
++        self.dicts.topic = load(&TOPIC_DICTS, starting_with(topic));
++
 +        let key = paths.iter().map(|path| file_stamp(path)).collect();
 +        self.dicts.user = shared_dictionary(&USER_DICTS, key, || {
 +            let mut dicts = Vec::new();
@@ -5083,7 +5709,7 @@ index aa0ca67..4b0ea3b 100644
 +                    Err(e) => {
 +                        debug!("Failed to load user dictionary from {:?}: {}", path, e);
 +                    }
-                 }
++                }
 +            }
 +
 +            if dicts.is_empty() {
@@ -5098,7 +5724,7 @@ index aa0ca67..4b0ea3b 100644
 +                        dir
 +                    );
 +                    Some(merged)
-+                }
+                 }
 +                Ok(None) => None,
                  Err(e) => {
 -                    debug!("Failed to load user dictionary from {:?}: {}", path, e);
@@ -5159,6 +5785,8 @@ index aa0ca67..4b0ea3b 100644
 +/// The collocation data, shared the same way.
 +static COLLOC: Mutex<Option<(FileStamp, Weak<karukan_engine::CollocData>)>> = Mutex::new(None);
 +static USER_DICTS: DictSlot = Mutex::new(None);
++static OWN_DICTS: DictSlot = Mutex::new(None);
++static TOPIC_DICTS: DictSlot = Mutex::new(None);
 +
 +/// Return the dictionary cached under `key`, or run `load` and cache it.
 +/// The slot stays locked while loading, so engines initialising at the
@@ -5180,7 +5808,7 @@ index aa0ca67..4b0ea3b 100644
 +    Some(dict)
  }
 diff --git a/karukan-im/core/src/core/engine/input.rs b/karukan-im/core/src/core/engine/input.rs
-index 90f4a02..10dd7ce 100644
+index 90f4a02..2455f3d 100644
 --- a/karukan-im/core/src/core/engine/input.rs
 +++ b/karukan-im/core/src/core/engine/input.rs
 @@ -32,8 +32,11 @@ impl InputMethodEngine {
@@ -5195,16 +5823,7 @@ index 90f4a02..10dd7ce 100644
              && (self.mode.current() != InputMode::Alphabet
                  || karukan_engine::contains_kana(&full_reading));
          let candidates = if convert {
-@@ -393,7 +396,7 @@ impl InputMethodEngine {
- 
-     /// Commit the current composition (Enter).
-     pub(super) fn commit_composing(&mut self) -> EngineResult {
--        let (reading, text) = self.resolve_composing_commit();
-+        let (_, text) = self.resolve_composing_commit();
- 
-         if text.is_empty() {
-             self.end_composition();
-@@ -402,7 +405,10 @@ impl InputMethodEngine {
+@@ -402,7 +405,12 @@ impl InputMethodEngine {
                  .with_action(EngineAction::HideAuxText);
          }
  
@@ -5212,16 +5831,18 @@ index 90f4a02..10dd7ce 100644
 +        // Nothing is learned here: Enter on the live conversion is the
 +        // engine's own answer coming back, not a choice. Learning it filled
 +        // the history with sentences and bare kana (わたし → わたし) that
-+        // then outranked what the user really picked.
++        // then outranked what the user really picked. (Its words are kept
++        // for a while as what the text is about: see `recent`.)
++        self.remember_recent(&reading, &text);
          self.end_composition();
  
          // HideCandidates is required here: the auto-suggest/live-conversion
 diff --git a/karukan-im/core/src/core/engine/inspect.rs b/karukan-im/core/src/core/engine/inspect.rs
 new file mode 100644
-index 0000000..5bf80ff
+index 0000000..bb29094
 --- /dev/null
 +++ b/karukan-im/core/src/core/engine/inspect.rs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,103 @@
 +//! A look inside, for the test tools: what the lattice makes of a reading.
 +//! Reached through the `inspect` request of `karukan-imserver`; nothing
 +//! here changes the engine's state.
@@ -5242,7 +5863,7 @@ index 0000000..5bf80ff
 +        };
 +        let show = |path: &Path| -> Value {
 +            let phrases: Vec<String> = lattice
-+                .phrases(path)
++                .phrases(&lattice.apart(path))
 +                .into_iter()
 +                .map(|phrase| phrase.text)
 +                .collect();
@@ -5299,16 +5920,38 @@ index 0000000..5bf80ff
 +                    None => json!({ "error": "nothing to rank" }),
 +                }
 +            }
++            // `text` is the context and the sentences, tab-separated.
++            "score" => {
++                let mut parts = text.split('\t');
++                let ctx = parts.next().unwrap_or("");
++                let asked: Vec<&str> = parts.collect();
++                match self.model_scores_from(ModelRole::Main, reading, ctx, &asked) {
++                    Some(scores) => json!(
++                        asked
++                            .iter()
++                            .zip(scores)
++                            .map(|(text, score)| json!({
++                                "text": text,
++                                "model": score,
++                                "cost": lattice
++                                    .price(text, Edge::Closed, Edge::Closed)
++                                    .map(|path| path.cost),
++                            }))
++                            .collect::<Vec<_>>()
++                    ),
++                    None => json!({ "error": "no model" }),
++                }
++            }
 +            _ => json!({ "error": "unknown request" }),
 +        }
 +    }
 +}
 diff --git a/karukan-im/core/src/core/engine/lattice.rs b/karukan-im/core/src/core/engine/lattice.rs
 new file mode 100644
-index 0000000..df5a2a2
+index 0000000..c1cfb0e
 --- /dev/null
 +++ b/karukan-im/core/src/core/engine/lattice.rs
-@@ -0,0 +1,1020 @@
+@@ -0,0 +1,1449 @@
 +//! The word lattice: a reading laid out as every dictionary word that can
 +//! stand at every position, with what each word costs and what it costs to
 +//! put one kind of word after another (`karukan_engine::LatticeData`).
@@ -5355,6 +5998,8 @@ index 0000000..df5a2a2
 +/// has.
 +const USER_WORD_COST: i32 = 4500;
 +const LEARNED_WORD_COST: i32 = 4000;
++/// A word of what the user writes about (see `mark_topic`).
++const TOPIC_WORD_COST: i32 = 5000;
 +/// A counter the user dictionaries or the learning record hold for a
 +/// reading right after a number.
 +const COUNTER_COST: i32 = 1500;
@@ -5366,6 +6011,12 @@ index 0000000..df5a2a2
 +/// searched, so that it is among the first paths; the ranking does the
 +/// real weighing (see `rank`).
 +const LEARNED_DISCOUNT: i32 = 5000;
++/// What a word picked before against another cut of the kana is cheaper
++/// by while the lattice is searched (see `level_learned`).
++const RECUT_DISCOUNT: i32 = 3000;
++/// What a word written a moment ago counts beside a picked one (1) where
++/// the two are compared (see `recent`).
++pub(super) const RECENT_WEIGHT: f32 = 0.3;
 +/// Pricing a sentence: a katakana word no dictionary has, and a run of
 +/// kanji (or anything else) no dictionary has for the kana it must stand
 +/// for — per run and per kana.
@@ -5423,6 +6074,30 @@ index 0000000..df5a2a2
 +    /// latest pick, less for older ones, negative for a spelling they
 +    /// turned down (see `InputMethodEngine::learned_weight`).
 +    pub learned: f32,
++    /// Whether the user's own dictionary has this spelling for this
++    /// reading (see `InputMethodEngine::mark_own`).
++    pub own: bool,
++    /// Whether the user picked this spelling for this reading from a
++    /// list (the learning record says so), as opposed to only having it
++    /// in their dictionary.
++    pub picked: bool,
++    /// What the word costs while the lattice is searched (see
++    /// `InputMethodEngine::level_learned`).
++    pub search: i32,
++    /// Whether the user's word is the only word any dictionary has for
++    /// its stretch of the reading: a word they taught the engine (ルル,
++    /// 呪霊), not a spelling they prefer among the ones it knew.
++    pub fresh: bool,
++    /// Whether the word is one of what the user writes about (see
++    /// `InputMethodEngine::mark_topic`).
++    pub topic: bool,
++    /// Whether the user picked the word for its reading before where
++    /// the conversion had cut the kana into other words (see
++    /// `LearningCache::record_recut`).
++    pub recut: bool,
++    /// Whether the word was written for its reading a moment ago (see
++    /// `recent`).
++    pub recent: bool,
 +}
 +
 +impl Node {
@@ -5474,6 +6149,31 @@ index 0000000..df5a2a2
 +    begins: Vec<Vec<Node>>,
 +}
 +
++/// The kind of a dictionary word by its part of speech (see
++/// `Lattice::kind`): a particle or an auxiliary (1); a word that leans on
++/// the one before it — してる's てる, 食べている's いる, こと, もの (3); a
++/// suffix, a counter or a prefix (4); a verb (5); an adjective (6); a
++/// noun (0); any other word that stands by itself — an adverb, a
++/// conjunction (7). A noun picked for かく (各) is not how the verb かく
++/// is "also written".
++fn kind_of_flags(flags: u16) -> u8 {
++    if flags & pos::FUNCTION != 0 {
++        1
++    } else if flags & pos::BOUND != 0 {
++        3
++    } else if flags & (pos::SUFFIX | pos::PREFIX) != 0 {
++        4
++    } else if flags & pos::VERB != 0 {
++        5
++    } else if flags & pos::ADJECTIVE != 0 {
++        6
++    } else if flags & pos::NOUN != 0 {
++        0
++    } else {
++        7
++    }
++}
++
 +fn is_kana_char(c: char) -> bool {
 +    script(c) == Script::Hira || c == 'ー'
 +}
@@ -5512,16 +6212,30 @@ index 0000000..df5a2a2
 +        }
 +    }
 +
-+    /// What a word costs while searching: its cost less what the user's
-+    /// earlier choice takes off (or, for a spelling turned down, puts on),
-+    /// and less `USER_WORD_DISCOUNT` for a word of the user's own
-+    /// dictionaries — so that a sentence with it is among the few the
-+    /// lattice names while typing, for the ranking to weigh.
++    /// What a word costs while searching: `Node::search` (the price, with
++    /// the user's earlier choices levelled in — see `level_learned`), less
++    /// `USER_WORD_DISCOUNT` for a word of the user's own dictionaries — so
++    /// that a sentence with it is among the few the lattice names while
++    /// typing, for the ranking to weigh.
 +    fn search_cost(node: &Node) -> i32 {
-+        let user = node.origin == Origin::User && node.end - node.start >= USER_WORD_CHARS;
-+        node.price
-+            - (node.learned * LEARNED_DISCOUNT as f32) as i32
-+            - if user { USER_WORD_DISCOUNT } else { 0 }
++        let user = node.origin == Origin::User
++            && node.end - node.start >= USER_WORD_CHARS
++            && (!node.topic || node.fresh);
++        node.search - if user { USER_WORD_DISCOUNT } else { 0 }
++    }
++
++    /// The kind of word a node is, for telling which words stand for one
++    /// another in a sentence: anything typed through (2), a dictionary
++    /// word by its part of speech (`kind_of_flags`), any other word one
++    /// that stands by itself (0).
++    /// A noun the user picked for て (手) is not what the particle て is
++    /// "also written as".
++    pub(super) fn kind(&self, node: &Node) -> u8 {
++        match node.origin {
++            Origin::Through => 2,
++            Origin::Kana | Origin::Guess => 0,
++            _ => kind_of_flags(self.data.flags(node.lid)),
++        }
 +    }
 +
 +    /// The words starting at `at`.
@@ -5793,6 +6507,13 @@ index 0000000..df5a2a2
 +            surface: run.clone(),
 +            origin: Origin::Guess,
 +            learned: 0.0,
++            own: false,
++            picked: false,
++            search: 0,
++            fresh: false,
++            topic: false,
++            recut: false,
++            recent: false,
 +        };
 +        if s[j..end].iter().all(|c| script(*c) == Script::Kata) {
 +            let kana: Vec<char> = s[j..end].iter().map(|c| hiragana(*c)).collect();
@@ -5820,19 +6541,103 @@ index 0000000..df5a2a2
 +        }
 +    }
 +
-+    /// `path` as phrases (文節): a phrase ends where the lattice data says
-+    /// one does between two words, and never before a particle or an
-+    /// auxiliary.
++    /// `path` with its compounds taken apart. The lattice data has
++    /// entries that are several words written as one — a particle and
++    /// the word after it (はいらん: は + いらん), a noun with what
++    /// describes it (会議の資料, 美しい花, もっと時間): priced as one,
++    /// which is what keeps それはいらん from becoming それ入らん — but the
++    /// words in them cannot be phrases of their own. Where the lattice
++    /// has the words apart as well and a phrase would end between them,
++    /// those stand for the entry. (東京特許許可局 stays: no phrase ends
++    /// inside a string of nouns. So does a word that only looks like it
++    /// begins with a particle: デジモン.)
++    pub(super) fn apart(&self, path: &Path) -> Path {
++        let mut nodes = Vec::with_capacity(path.nodes.len());
++        for whole in &path.nodes {
++            let parts = (whole.origin == Origin::Data && whole.end - whole.start >= 2)
++                .then(|| self.parts_of(whole, whole.start, &whole.surface, 0))
++                .flatten()
++                .filter(|parts| {
++                    parts
++                        .windows(2)
++                        .any(|pair| self.phrase_ends(&pair[0], &pair[1]))
++                });
++            match parts {
++                Some(parts) => nodes.extend(parts),
++                None => nodes.push(whole.clone()),
++            }
++        }
++        Path {
++            nodes,
++            cost: path.cost,
++        }
++    }
++
++    /// The words of the lattice data that spell `rest`, the end of the
++    /// compound `whole`, from `at` on — two or more in all, the first
++    /// beginning as `whole` does and the last ending as it does; the
++    /// fewest that do.
++    fn parts_of(&self, whole: &Node, at: usize, rest: &str, depth: usize) -> Option<Vec<Node>> {
++        const MOST_PARTS: usize = 4;
++        let mut words: Vec<&Node> = self
++            .words_at(at)
++            .iter()
++            .filter(|word| {
++                word.origin == Origin::Data
++                    && word.end <= whole.end
++                    && rest.starts_with(word.surface.as_str())
++                    && (depth > 0 || (word.lid == whole.lid && word.end < whole.end))
++            })
++            .collect();
++        words.sort_by_key(|word| (std::cmp::Reverse(word.end), word.cost));
++        let mut best: Option<Vec<Node>> = None;
++        for word in words {
++            let found = if word.end == whole.end {
++                (word.rid == whole.rid && rest == word.surface).then(|| vec![word.clone()])
++            } else if depth + 2 < MOST_PARTS + 1 {
++                self.parts_of(whole, word.end, &rest[word.surface.len()..], depth + 1)
++                    .map(|mut tail| {
++                        tail.insert(0, word.clone());
++                        tail
++                    })
++            } else {
++                None
++            };
++            if let Some(found) = found
++                && best.as_ref().is_none_or(|best| found.len() < best.len())
++            {
++                best = Some(found);
++            }
++        }
++        best
++    }
++
++    /// Whether a phrase (文節) ends between two words that follow each
++    /// other: where the lattice data says one does, and never before a
++    /// particle or an auxiliary. It ends as well — the lattice data, made
++    /// for a converter that leaves 会議の資料 and もっと時間 in one piece,
++    /// does not say so — after a particle and after an adverb, where a
++    /// word that stands on its own follows: each of those is a word to
++    /// pick a spelling for.
++    fn phrase_ends(&self, a: &Node, b: &Node) -> bool {
++        let through = a.origin == Origin::Through || b.origin == Origin::Through;
++        let (before, after) = (self.data.flags(a.rid), self.data.flags(b.lid));
++        let own_word = a.origin == Origin::Data
++            && b.origin != Origin::Kana
++            && after & pos::CONTENT != 0
++            && ((before & pos::FUNCTION != 0 && before & pos::INFLECTS == 0)
++                || self.data.feature(a.rid).starts_with("副詞"));
++        (through || own_word || self.data.is_boundary(a.rid, b.lid))
++            && (after & pos::FUNCTION == 0 || through)
++    }
++
++    /// `path` as phrases (文節), see `phrase_ends`.
 +    pub(super) fn phrases(&self, path: &Path) -> Vec<Phrase> {
 +        let mut out: Vec<Phrase> = Vec::new();
 +        let mut first = 0;
 +        for at in 1..=path.nodes.len() {
-+            let ends = at == path.nodes.len() || {
-+                let (a, b) = (&path.nodes[at - 1], &path.nodes[at]);
-+                let through = a.origin == Origin::Through || b.origin == Origin::Through;
-+                (through || self.data.is_boundary(a.rid, b.lid))
-+                    && (self.data.flags(b.lid) & pos::FUNCTION == 0 || through)
-+            };
++            let ends =
++                at == path.nodes.len() || self.phrase_ends(&path.nodes[at - 1], &path.nodes[at]);
 +            if ends {
 +                out.push(Phrase {
 +                    reading: path.nodes[first].start..path.nodes[at - 1].end,
@@ -5901,6 +6706,13 @@ index 0000000..df5a2a2
 +                    surface: r[at..end].iter().collect(),
 +                    origin: Origin::Through,
 +                    learned: 0.0,
++                    own: false,
++                    picked: false,
++                    search: 0,
++                    fresh: false,
++                    topic: false,
++                    recut: false,
++                    recent: false,
 +                });
 +                at = end;
 +                continue;
@@ -5932,11 +6744,20 @@ index 0000000..df5a2a2
 +                    surface: word.surface.to_string(),
 +                    origin: Origin::Data,
 +                    learned: 0.0,
++                    own: false,
++                    picked: false,
++                    search: 0,
++                    fresh: false,
++                    topic: false,
++                    recut: false,
++                    recent: false,
 +                });
 +            });
 +            let add = |nodes: &mut Vec<Node>, end: usize, surface: &str, cost, origin, id| {
++                // (A symbol is a word only where the user picked it for
++                // the reading: はーと → ♥.)
 +                if surface.is_empty()
-+                    || !surface.chars().any(char::is_alphanumeric)
++                    || (origin != Origin::Learned && !surface.chars().any(char::is_alphanumeric))
 +                    || nodes
 +                        .iter()
 +                        .any(|known| known.end == end && known.surface == surface)
@@ -5953,6 +6774,13 @@ index 0000000..df5a2a2
 +                    surface: surface.to_string(),
 +                    origin,
 +                    learned: 0.0,
++                    own: false,
++                    picked: false,
++                    search: 0,
++                    fresh: false,
++                    topic: false,
++                    recut: false,
++                    recent: false,
 +                });
 +                true
 +            };
@@ -6001,7 +6829,15 @@ index 0000000..df5a2a2
 +                        if taken >= SYSTEM_SPELLINGS {
 +                            break;
 +                        }
-+                        if skip_latin && conversion::is_unwanted_latin(&read, &candidate.surface) {
++                        // (The kana as typed is no spelling to add: the
++                        // system dictionary lists phrases and names in kana
++                        // — なにしてんの, にし — and as words of their own
++                        // they would only hide the words the kana are made
++                        // of.)
++                        if (skip_latin && conversion::is_unwanted_latin(&read, &candidate.surface))
++                            || conversion::misspells(&read, &candidate.surface)
++                            || candidate.surface == read
++                        {
 +                            continue;
 +                        }
 +                        let cost = if candidate.score < prefer::UNKNOWN_WORD_COST {
@@ -6101,8 +6937,174 @@ index 0000000..df5a2a2
 +        let mut lattice = Lattice { data, r, begins };
 +        if use_learning {
 +            self.mark_learned(&mut lattice, after_number);
++            Self::mark_recent(&mut lattice);
 +        }
++        self.mark_own(&mut lattice);
++        self.mark_topic(&mut lattice);
++        Self::level_learned(&mut lattice);
 +        Some(lattice)
++    }
++
++    /// Mark the words of the user's own dictionary — what they registered
++    /// by hand for a reading (`Node::own`) — and weigh them as words they
++    /// picked for it: registering 甚爾 for とうじ says as much as picking
++    /// it from a list, and it was said before the first conversion. Where
++    /// another spelling was picked since, that one is the latest word and
++    /// the registered one counts `OWN_BESIDE_PICK`: both are wanted, and
++    /// the one picked last is shown first. A spelling turned down keeps
++    /// its negative weight.
++    fn mark_own(&self, lattice: &mut Lattice) {
++        /// What a registered word counts beside a later pick of another
++        /// spelling.
++        const OWN_BESIDE_PICK: f32 = 0.5;
++        let Some(own) = self.dicts.own.as_deref() else {
++            return;
++        };
++        let r = lattice.r.clone();
++        let data = lattice.data.clone();
++        for (at, nodes) in lattice.begins.iter_mut().enumerate() {
++            if nodes.is_empty() {
++                continue;
++            }
++            let stop = (at + MAX_WORD_CHARS).min(r.len());
++            let ahead: String = r[at..stop].iter().collect();
++            for found in own.common_prefix_search(&ahead) {
++                let end = at + found.reading.chars().count();
++                let picked = nodes.iter().any(|n| n.end == end && n.learned >= 1.0);
++                // Inside the reading, where the same kana are also a
++                // suffix, a counter or a number (じょう: 状 in 矩形状;
++                // はち: 八 in 十八), the registered word is not what they
++                // are likelier to be: it keeps the weight of any other
++                // dictionary word there, unless it was picked.
++                let leans = at > 0
++                    && nodes.iter().any(|n| {
++                        n.end == end
++                            && n.origin == Origin::Data
++                            && data.flags(n.lid) & (pos::SUFFIX | pos::BOUND | pos::NUMBER) != 0
++                    });
++                for node in nodes.iter_mut().filter(|n| n.end == end) {
++                    if matches!(node.origin, Origin::Through | Origin::Kana)
++                        || data.flags(node.lid) & pos::FUNCTION != 0
++                        || !found.candidates.iter().any(|c| c.surface == node.surface)
++                    {
++                        continue;
++                    }
++                    if leans && node.learned <= 0.0 {
++                        continue;
++                    }
++                    node.own = true;
++                    if node.learned == 0.0 {
++                        node.learned = if picked { OWN_BESIDE_PICK } else { 1.0 };
++                    }
++                }
++            }
++        }
++    }
++
++    /// Mark the nouns written a moment ago (`Node::recent`, see
++    /// `recent`).
++    fn mark_recent(lattice: &mut Lattice) {
++        let words = super::recent::words();
++        if words.is_empty() {
++            return;
++        }
++        let r = lattice.r.clone();
++        let data = lattice.data.clone();
++        for nodes in &mut lattice.begins {
++            for node in nodes.iter_mut() {
++                if !matches!(node.origin, Origin::Data | Origin::System | Origin::User)
++                    || node.is_kana()
++                    || kind_of_flags(data.flags(node.lid)) != 0
++                {
++                    continue;
++                }
++                let read: String = r[node.start..node.end].iter().collect();
++                node.recent = words
++                    .iter()
++                    .any(|(reading, surface)| *reading == read && *surface == node.surface);
++            }
++        }
++    }
++
++    /// Mark the words of what the user writes about — the names and
++    /// terms of a story or a game, from the dictionaries of
++    /// `[conversion] topic_dictionary` (`Node::topic`) — and price them
++    /// `TOPIC_WORD_COST`: as an everyday word of middling frequency.
++    /// じょうご is 漏瑚 to someone who writes about the story it is a name
++    /// in, ahead of the rare 上戸 and 漏斗; ゆき stays 雪, with 由基 next in
++    /// the list. (The model has never read such a name: see
++    /// `vouch_for_user_words`.)
++    fn mark_topic(&self, lattice: &mut Lattice) {
++        let Some(topic) = self.dicts.topic.as_deref() else {
++            return;
++        };
++        let r = lattice.r.clone();
++        let noun = lattice.data.special().noun;
++        for (at, nodes) in lattice.begins.iter_mut().enumerate() {
++            if nodes.is_empty() {
++                continue;
++            }
++            let stop = (at + MAX_WORD_CHARS).min(r.len());
++            let ahead: String = r[at..stop].iter().collect();
++            for found in topic.common_prefix_search(&ahead) {
++                let end = at + found.reading.chars().count();
++                for node in nodes.iter_mut().filter(|n| n.end == end) {
++                    if node.origin == Origin::User
++                        && found.candidates.iter().any(|c| c.surface == node.surface)
++                    {
++                        node.topic = true;
++                        node.cost = TOPIC_WORD_COST;
++                        node.price = TOPIC_WORD_COST;
++                        // (Connected like any noun: a proper noun's
++                        // connections would put it behind again.)
++                        node.lid = noun;
++                        node.rid = noun;
++                    }
++                }
++            }
++        }
++    }
++
++    /// What each word costs while the lattice is searched
++    /// (`Node::search`), and which of the user's words are new to the
++    /// dictionaries (`Node::fresh`).
++    ///
++    /// A choice says which spelling the user wants where a word with that
++    /// reading stands. It does not say that such a word stands wherever
++    /// its kana turn up: someone who picked 量 for りょう has not asked for
++    /// ちりょうして to be ち・量・して. So a picked word is searched at its
++    /// own price, like any word — the lattice names the sentences it
++    /// would name for anybody, and the user's spellings are then put into
++    /// those (`rank::learned_variants`). (Searched cheaper, the picks
++    /// crowded the few sentences named while typing with their own:
++    /// うみにいるかがいる as 生みに入るかが入る, and 海にイルカがいる not
++    /// among them.) A word no dictionary has over its stretch is priced
++    /// as it stands (`LEARNED_WORD_COST`, `USER_WORD_COST`); a spelling
++    /// turned down is dearer by `LEARNED_DISCOUNT`; a word picked before
++    /// against another cut of the kana is cheaper by `RECUT_DISCOUNT`.
++    fn level_learned(lattice: &mut Lattice) {
++        let in_dictionary =
++            |n: &Node| matches!(n.origin, Origin::Data | Origin::System | Origin::User);
++        for nodes in &mut lattice.begins {
++            let facts: Vec<(usize, bool)> =
++                nodes.iter().map(|n| (n.end, in_dictionary(n))).collect();
++            for (at, node) in nodes.iter_mut().enumerate() {
++                node.search = node.price;
++                if node.learned < 0.0 {
++                    node.search += (-node.learned * LEARNED_DISCOUNT as f32) as i32;
++                    continue;
++                }
++                if node.learned > 0.0 || node.origin == Origin::User {
++                    node.fresh = !facts
++                        .iter()
++                        .enumerate()
++                        .any(|(i, (end, known))| i != at && *end == node.end && *known);
++                }
++                if node.recut {
++                    node.search -= RECUT_DISCOUNT;
++                }
++            }
++        }
 +    }
 +
 +    /// The lattice data lists a verb's kana as a word of its own, often a
@@ -6178,6 +7180,45 @@ index 0000000..df5a2a2
 +                }
 +                node.learned = self.learned_weight(&data, &read, &node.surface, node.lid);
 +            }
++            // Kana picked over a verb or an adjective turned its stem
++            // down (かれ over 枯れ), and that is all the pick says: the
++            // kana of another kind of word with that reading (かれ, the
++            // pronoun) is not "wanted in kana" for it.
++            let turned_down: Vec<(usize, u8)> = nodes
++                .iter()
++                .filter(|n| {
++                    n.origin == Origin::Data && !n.is_kana() && {
++                        let read: String = r[n.start..n.end].iter().collect();
++                        stem(&read, &n.surface).is_some_and(|(stem_reading, stem_surface)| {
++                            self.learning.as_ref().is_some_and(|cache| {
++                                cache.stem(&stem_reading, &stem_surface) == Some(false)
++                            })
++                        })
++                    }
++                })
++                .map(|n| (n.end, kind_of_flags(data.flags(n.lid))))
++                .collect();
++            for node in nodes.iter_mut() {
++                if node.origin == Origin::Data
++                    && node.is_kana()
++                    && node.learned > 0.0
++                    && turned_down.iter().any(|(end, _)| *end == node.end)
++                    && !turned_down.iter().any(|(end, kind)| {
++                        *end == node.end && *kind == kind_of_flags(data.flags(node.lid))
++                    })
++                {
++                    node.learned = 0.0;
++                }
++            }
++            for node in nodes.iter_mut() {
++                node.picked = node.learned > 0.0;
++                if let Some(cache) = &self.learning
++                    && !matches!(node.origin, Origin::Through | Origin::Kana)
++                {
++                    let read: String = r[node.start..node.end].iter().collect();
++                    node.recut = cache.recuts(&read).contains(&node.surface);
++                }
++            }
 +            // Kana picked for a reading once is no longer wanted where the
 +            // kanji of the same word were picked since — in whatever form:
 +            // that pick is the stem's (a pick of the kana over the kanji
@@ -6221,6 +7262,9 @@ index 0000000..df5a2a2
 +        /// The picks before the latest for a reading.
 +        const OLDER_PICK: f32 = 0.8;
 +        const OLDER_PICKS: usize = 3;
++        /// Picks of the kana over a verb's kanji from which the kana is
++        /// wanted in all its forms.
++        const HABIT: u32 = 2;
 +        let Some(cache) = &self.learning else {
 +            return 0.0;
 +        };
@@ -6229,10 +7273,32 @@ index 0000000..df5a2a2
 +        }
 +        // What was said about the stem is the latest word on every form
 +        // of the verb, this one included.
-+        if let Some((stem_reading, stem_surface)) = stem(reading, surface) {
++        // (Of an inflecting word only: 色いろ is no form of 色んな. And
++        // the stem picked last is the latest word — the others picked
++        // for the same kana count as older picks: つけた is 付けた after
++        // 付け was picked, though 突き was picked before.)
++        if data.flags(lid) & pos::INFLECTS != 0
++            && let Some((stem_reading, stem_surface)) = stem(reading, surface)
++        {
 +            match cache.stem(&stem_reading, &stem_surface) {
-+                Some(true) => return 1.0,
-+                Some(false) => return -1.0,
++                Some(true) => {
++                    return if cache.stems(&stem_reading).first() == Some(&stem_surface) {
++                        1.0
++                    } else {
++                        OLDER_PICK
++                    };
++                }
++                // The kana picked over the kanji once is one more way
++                // the user writes that form (the pick is on record for
++                // the form itself, see `learn_word`), and the kanji is
++                // no longer "wanted in every form" — but it is not
++                // turned down: いっ picked over 行っ once does not make
++                // 会社にいった anything but 行った. Picked `HABIT` times,
++                // the kana is how the user writes the verb.
++                Some(false) if cache.stem_refusals(&stem_reading, &stem_surface) >= HABIT => {
++                    return -1.0;
++                }
++                Some(false) => {}
 +                None => {}
 +            }
 +        }
@@ -6294,6 +7360,12 @@ index 0000000..df5a2a2
 +            .iter()
 +            .map(|(reading, id, cost, surface)| (*reading, *id, *id, *cost, *surface))
 +            .collect();
++        tiny_of(&words)
++    }
++
++    /// `tiny`, of words that may begin as one kind of word and end as
++    /// another (reading, left id, right id, cost, spelling): compounds.
++    pub(in crate::core) fn tiny_of(words: &[(&str, u16, u16, i16, &str)]) -> Arc<LatticeData> {
 +        Arc::new(LatticeData::from_tables(
 +            &[
 +                "BOS/EOS,*,*,*,*,*,*",
@@ -6325,12 +7397,12 @@ index 0000000..df5a2a2
 +                _ => 800,
 +            },
 +            |rid, lid| !matches!(lid, PARTICLE | AUX | BOUND_VERB | SUFFIX) && rid != 0,
-+            &words,
++            words,
 +        ))
 +    }
 +}
 diff --git a/karukan-im/core/src/core/engine/mod.rs b/karukan-im/core/src/core/engine/mod.rs
-index 4330697..6dac5a5 100644
+index 4330697..4375152 100644
 --- a/karukan-im/core/src/core/engine/mod.rs
 +++ b/karukan-im/core/src/core/engine/mod.rs
 @@ -5,6 +5,7 @@
@@ -6341,7 +7413,7 @@ index 4330697..6dac5a5 100644
  mod conversion;
  mod cursor;
  mod display;
-@@ -13,9 +14,17 @@ mod guard;
+@@ -13,9 +14,18 @@ mod guard;
  mod init;
  mod input;
  mod input_buffer;
@@ -6353,13 +7425,14 @@ index 4330697..6dac5a5 100644
 +mod prefer;
 +mod rank;
 +mod ranked;
++mod recent;
 +mod recut;
  mod strategy;
 +mod swap;
  mod types;
  
  pub use types::*;
-@@ -124,6 +133,17 @@ pub struct InputMethodEngine {
+@@ -124,6 +134,17 @@ pub struct InputMethodEngine {
      converters: Converters,
      /// Surrounding text context from the editor (text around cursor)
      surrounding_context: Option<SurroundingContext>,
@@ -6377,7 +7450,13 @@ index 4330697..6dac5a5 100644
      /// Engine configuration
      config: EngineConfig,
      /// Conversion timing and adaptive model metrics
-@@ -151,6 +171,9 @@ pub struct InputMethodEngine {
+@@ -148,9 +169,15 @@ pub struct InputMethodEngine {
+     /// Shifted along with edits (`edit_with_chunk_breaks`) and cleared when
+     /// the composition ends.
+     chunk_breaks: Vec<usize>,
++    /// Where a chunk that reached the length cap ends on a word instead
++    /// (see `chunk::word_cut`), by the chunk's reading. `None`: nowhere.
++    word_cuts: std::cell::RefCell<std::collections::HashMap<String, Option<usize>>>,
      /// LRU cache of model conversion results keyed by reading + lctx +
      /// strategy. Content-addressed, so it survives commits and resets.
      conversion_cache: ConversionCache,
@@ -6387,7 +7466,7 @@ index 4330697..6dac5a5 100644
      /// Suppresses the auto-suggest model call while a conversion detours
      /// through the composing path and throws the render away. Owned by
      /// `in_composing`, which sets and clears it around the one call.
-@@ -159,6 +182,14 @@ pub struct InputMethodEngine {
+@@ -159,6 +186,14 @@ pub struct InputMethodEngine {
      /// selects. The Conversion state owns its own list; this covers the
      /// Composing state, which renders candidates without holding them.
      shown_suggestions: CandidateList,
@@ -6402,9 +7481,22 @@ index 4330697..6dac5a5 100644
      /// Dictionaries (system, user)
      dicts: Dictionaries,
      /// Learning cache (user conversion history)
-@@ -192,8 +223,15 @@ impl InputMethodEngine {
+@@ -173,6 +208,10 @@ pub struct InputMethodEngine {
+ impl InputMethodEngine {
+     /// Create a new IME engine
+     pub fn new() -> Self {
++        // (A test starts with nothing "written a moment ago", whichever
++        // test ran before it on the same thread.)
++        #[cfg(test)]
++        recent::clear();
+         Self {
+             state: InputState::Empty,
+             converters: Converters {
+@@ -191,9 +230,17 @@ impl InputMethodEngine {
+             live: LiveConversion::default(),
              chunks: Vec::new(),
              chunk_breaks: Vec::new(),
++            word_cuts: Default::default(),
              conversion_cache: ConversionCache::default(),
 +            score_cache: prefer::ScoreCache::default(),
 +            own_context: prefer::OwnContext::default(),
@@ -6418,7 +7510,7 @@ index 4330697..6dac5a5 100644
              dicts: Dictionaries::default(),
              learning: None,
              model_loading: None,
-@@ -285,6 +323,7 @@ impl InputMethodEngine {
+@@ -285,6 +332,7 @@ impl InputMethodEngine {
          self.mode = ModeState::default();
          self.clear_composition();
          self.metrics = ConversionMetrics::default();
@@ -6426,7 +7518,7 @@ index 4330697..6dac5a5 100644
      }
  
      /// Drop all composition-scoped state in one place: the input buffer, the
-@@ -297,6 +336,8 @@ impl InputMethodEngine {
+@@ -297,6 +345,8 @@ impl InputMethodEngine {
          self.chunks.clear();
          self.chunk_breaks.clear();
          self.shown_suggestions = CandidateList::default();
@@ -6435,7 +7527,7 @@ index 4330697..6dac5a5 100644
      }
  
      /// End the composition: clear the buffer, live display, and chunks,
-@@ -326,6 +367,11 @@ impl InputMethodEngine {
+@@ -326,6 +376,11 @@ impl InputMethodEngine {
      /// Consumed even with nothing to select, so the chord never leaks to the
      /// application.
      pub(super) fn select_shown_candidate(&mut self, digit: usize) -> EngineResult {
@@ -6447,7 +7539,7 @@ index 4330697..6dac5a5 100644
          let Some(candidates) = self.shown_candidates_mut() else {
              return EngineResult::not_consumed();
          };
-@@ -377,6 +423,7 @@ impl InputMethodEngine {
+@@ -377,6 +432,7 @@ impl InputMethodEngine {
      /// Update state to Composing with the current preedit, returning it.
      /// Automatically uses live conversion display when `live_text()` is non-empty.
      fn set_composing_state(&mut self) -> Preedit {
@@ -6455,7 +7547,7 @@ index 4330697..6dac5a5 100644
          let preedit = self.build_composing_preedit();
          self.state = InputState::Composing {
              preedit: preedit.clone(),
-@@ -596,7 +643,9 @@ impl InputMethodEngine {
+@@ -596,7 +652,9 @@ impl InputMethodEngine {
  
      /// Process a key event
      pub fn process_key(&mut self, key: &KeyEvent) -> EngineResult {
@@ -6465,7 +7557,7 @@ index 4330697..6dac5a5 100644
          self.hide_candidate_window(result)
      }
  
-@@ -630,6 +679,15 @@ impl InputMethodEngine {
+@@ -630,6 +688,15 @@ impl InputMethodEngine {
              return EngineResult::not_consumed();
          }
  
@@ -6481,31 +7573,60 @@ index 4330697..6dac5a5 100644
          // Ctrl+Shift+L: toggle live conversion (works in all states)
          if key.modifiers.control_key
              && key.modifiers.shift_key
-@@ -711,8 +769,8 @@ impl InputMethodEngine {
+@@ -638,13 +705,8 @@ impl InputMethodEngine {
+             return self.toggle_live_conversion();
+         }
+ 
+-        // Ctrl+Shift+V: toggle the verbose aux line (works in all states)
+-        if key.modifiers.control_key
+-            && key.modifiers.shift_key
+-            && (key.keysym == Keysym::KEY_V || key.keysym == Keysym::KEY_V_UPPER)
+-        {
+-            return self.toggle_verbose();
+-        }
++        // (Ctrl+Shift+V is the terminal's paste: it is no shortcut of the
++        // engine's. The aux line's details are `[display] verbose`.)
+ 
+         // Reset adaptive model flag when starting a new word (first key in Empty state)
+         if matches!(self.state, InputState::Empty) {
+@@ -711,8 +773,9 @@ impl InputMethodEngine {
          let text = match &self.state {
              InputState::Empty => String::new(),
              InputState::Composing { .. } => {
--                let (reading, text) = self.resolve_composing_commit();
--                self.record_learning(&reading, &text);
 +                // Not learned: nobody chose this text (see `commit_composing`).
-+                let (_, text) = self.resolve_composing_commit();
+                 let (reading, text) = self.resolve_composing_commit();
+-                self.record_learning(&reading, &text);
++                self.remember_recent(&reading, &text);
                  self.end_composition();
                  text
              }
 diff --git a/karukan-im/core/src/core/engine/mode.rs b/karukan-im/core/src/core/engine/mode.rs
-index f9bade7..906ac42 100644
+index f9bade7..0e2168f 100644
 --- a/karukan-im/core/src/core/engine/mode.rs
 +++ b/karukan-im/core/src/core/engine/mode.rs
-@@ -84,4 +84,95 @@ impl InputMethodEngine {
-         };
-         EngineResult::consumed().with_action(EngineAction::UpdateAuxText(aux))
+@@ -64,24 +64,161 @@ impl InputMethodEngine {
+         EngineResult::consumed().with_action(aux)
      }
-+
-+    /// 無変換 — mozc's "SwitchKanaType" (MS-IME keymap). From the
-+    /// composition it converts and selects the full-width katakana form;
-+    /// during a conversion it cycles ひらがな → カタカナ → ﾊﾝｶｸ → ひらがな,
-+    /// a non-kana selection (kanji) going to ひらがな. The candidate window
-+    /// stays closed, as in MS-IME; Space reopens it, Enter or typing commits.
+ 
+-    /// Ctrl+Shift+V: turn the aux line's debug details on or off. The next
+-    /// render picks it up, so no state has to be rebuilt here.
+-    pub(super) fn toggle_verbose(&mut self) -> EngineResult {
+-        self.config.verbose = !self.config.verbose;
+-        let mode = if self.config.verbose { "ON" } else { "OFF" };
+-        debug!("Verbose display toggled: {}", mode);
+-        // Re-render the line the user is looking at, so the change shows now
+-        // rather than on the next keystroke. Nothing is being typed in the
+-        // Empty state, so there the toggle reports itself instead.
+-        let aux = match &self.state {
++    /// 無変換: switch what the composition is written in — ひらがな →
++    /// カタカナ → the English word → ひらがな. From the composition it
++    /// goes to ひらがな where live conversion shows something else, and
++    /// on to カタカナ where the hiragana is what is on screen already; a
++    /// selection that is none of the three (kanji) goes to ひらがな. The
++    /// English word is the dictionaries' word in Latin letters for
++    /// exactly this reading (あっぷる → Apple); a reading without one
++    /// goes from カタカナ back to ひらがな. The candidate window stays
++    /// closed, as in MS-IME; Space reopens it, Enter or typing commits.
 +    /// `None` when there is nothing to switch (Empty state, emoji queries).
 +    pub(super) fn switch_kana_type(&mut self) -> Option<EngineResult> {
 +        if self.mode.current() == InputMode::Emoji {
@@ -6515,36 +7636,123 @@ index f9bade7..906ac42 100644
 +        if self.phrase_edit.is_some() && matches!(self.state, InputState::Conversion { .. }) {
 +            return Some(self.switch_phrase_kana());
 +        }
-+        let form = match &self.state {
++        let (reading, selected) = match &self.state {
 +            InputState::Empty => return None,
 +            InputState::Composing { .. } => {
++                let shown = self.live_text_with_pending();
 +                let result = self.start_conversion(LearningLookup::Use);
-+                if !matches!(self.state, InputState::Conversion { .. }) {
++                let InputState::Conversion { reading, .. } = &self.state else {
 +                    return Some(result);
-+                }
-+                KanaForm::Katakana
-+            }
-+            InputState::Conversion {
-+                reading,
-+                candidates,
-+                ..
-+            } => {
-+                let selected = candidates.selected_text().unwrap_or_default();
-+                if selected == KanaForm::Hiragana.render(reading) {
-+                    KanaForm::Katakana
-+                } else if selected == KanaForm::Katakana.render(reading) {
-+                    KanaForm::HalfKatakana
++                };
++                // What was on screen: the live conversion's text, or the
++                // hiragana as typed.
++                let shown = if shown.is_empty() {
++                    reading.clone()
 +                } else {
-+                    KanaForm::Hiragana
-+                }
++                    shown
++                };
++                (reading.clone(), shown)
 +            }
+             InputState::Conversion {
+                 reading,
+                 candidates,
+                 ..
+-            } => self.format_aux_conversion(reading, candidates),
+-            InputState::Composing { .. } => self.format_aux_suggest(),
+-            InputState::Empty => format!("詳細表示: {mode}"),
++            } => (
++                reading.clone(),
++                candidates.selected_text().unwrap_or_default().to_string(),
++            ),
 +        };
-+        Some(self.focus_kana_form(form))
++        let text = self.next_written_form(&reading, &selected);
++        Some(self.focus_written_form(text))
 +    }
 +
-+    /// Select the `form` rendering of the conversion reading, adding it to
-+    /// the candidate list when the list does not offer it.
-+    fn focus_kana_form(&mut self, form: KanaForm) -> EngineResult {
++    /// What 無変換 turns `selected`, a spelling of `reading`, into (see
++    /// `switch_kana_type`).
++    pub(super) fn next_written_form(&mut self, reading: &str, selected: &str) -> String {
++        let hiragana = reading.to_string();
++        let katakana = karukan_engine::hiragana_to_katakana(reading);
++        if selected == hiragana && katakana != hiragana {
++            katakana
++        } else if selected == katakana {
++            self.english_word(reading).unwrap_or(hiragana)
++        } else {
++            hiragana
++        }
++    }
++
++    /// The word in Latin letters for exactly `reading`, written the way
++    /// it is written: the spellings the dictionaries have for it (the
++    /// user's first), and for a spelling all in capitals its ordinary
++    /// forms too (RUST: Rust, rust) — the one the model thinks likeliest
++    /// after the text before the caret. A spelling of more than
++    /// `ACRONYM_CHARS` letters all in capitals is `SHOUTING` behind: the
++    /// dictionaries list DISCODE ahead of Discord, and nobody means that
++    /// (AI and PC are what they are). Half-width before full-width.
++    /// Without a model: the first spelling that is not all capitals.
++    fn english_word(&mut self, reading: &str) -> Option<String> {
++        const ACRONYM_CHARS: usize = 3;
++        const SHOUTING: f32 = 4.0;
++        const SPELLINGS: usize = 12;
++        let mut found: Vec<String> = Vec::new();
++        for dict in [self.dicts.user.as_deref(), self.dicts.system.as_deref()]
++            .into_iter()
++            .flatten()
++        {
++            if let Some(hit) = dict.exact_match_search(reading) {
++                for text in hit.candidates.iter().map(|c| c.surface.as_str()) {
++                    if conversion::is_latin_only(text)
++                        && text.chars().any(|c| c.is_ascii_alphabetic())
++                        && !found.iter().any(|known| known == text)
++                    {
++                        found.push(text.to_string());
++                    }
++                }
++            }
++        }
++        if found.iter().any(|text| text.is_ascii()) {
++            found.retain(|text| text.is_ascii());
++        }
++        found.truncate(SPELLINGS);
++        let shouts = |text: &str| {
++            let letters = text.chars().filter(|c| c.is_alphabetic()).count();
++            letters > ACRONYM_CHARS && !text.chars().any(char::is_lowercase)
++        };
++        for text in found.clone() {
++            if shouts(&text) && text.is_ascii() {
++                let lower = text.to_ascii_lowercase();
++                let mut capital = lower.clone();
++                if let Some(first) = capital.get_mut(0..1) {
++                    first.make_ascii_uppercase();
++                }
++                for form in [capital, lower] {
++                    if !found.contains(&form) {
++                        found.push(form);
++                    }
++                }
++            }
++        }
++        if found.is_empty() {
++            return None;
++        }
++        let lctx = self.truncate_context_for_api();
++        let asked: Vec<&str> = found.iter().map(String::as_str).collect();
++        let scores = self.model_scores_from(ModelRole::Main, reading, &lctx, &asked);
++        let rank = |at: usize| -> f32 {
++            let model = scores.as_ref().map_or(0.0, |scores| scores[at]);
++            // (The dictionaries' order breaks a tie.)
++            model - if shouts(&found[at]) { SHOUTING } else { 0.0 } - at as f32 * 0.01
++        };
++        (0..found.len())
++            .max_by(|a, b| rank(*a).total_cmp(&rank(*b)))
++            .map(|at| found[at].clone())
++    }
++
++    /// Select `text` in the conversion's list, adding it when the list
++    /// does not offer it.
++    fn focus_written_form(&mut self, text: String) -> EngineResult {
 +        let InputState::Conversion {
 +            preedit,
 +            candidates,
@@ -6553,8 +7761,8 @@ index f9bade7..906ac42 100644
 +        } = &mut self.state
 +        else {
 +            return EngineResult::consumed();
-+        };
-+        let text = form.render(reading);
+         };
+-        EngineResult::consumed().with_action(EngineAction::UpdateAuxText(aux))
 +        let index = match candidates.candidates().iter().position(|c| c.text == text) {
 +            Some(index) => index,
 +            None => {
@@ -6570,27 +7778,7 @@ index f9bade7..906ac42 100644
 +            .with_action(EngineAction::UpdatePreedit(preedit.clone()))
 +            .with_action(EngineAction::HideCandidates)
 +            .with_action(EngineAction::HideAuxText)
-+    }
-+}
-+
-+/// The kana renderings 無変換 cycles through.
-+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-+pub(super) enum KanaForm {
-+    Hiragana,
-+    Katakana,
-+    HalfKatakana,
-+}
-+
-+impl KanaForm {
-+    pub(super) fn render(self, reading: &str) -> String {
-+        match self {
-+            KanaForm::Hiragana => reading.to_string(),
-+            KanaForm::Katakana => karukan_engine::hiragana_to_katakana(reading),
-+            KanaForm::HalfKatakana => karukan_engine::kana::katakana_to_half_width(
-+                &karukan_engine::hiragana_to_katakana(reading),
-+            ),
-+        }
-+    }
+     }
  }
 diff --git a/karukan-im/core/src/core/engine/model.rs b/karukan-im/core/src/core/engine/model.rs
 index f42c7b7..e4e32cb 100644
@@ -6620,10 +7808,10 @@ index f42c7b7..e4e32cb 100644
              return Vec::new();
 diff --git a/karukan-im/core/src/core/engine/phrase.rs b/karukan-im/core/src/core/engine/phrase.rs
 new file mode 100644
-index 0000000..c7cac98
+index 0000000..edaf2bc
 --- /dev/null
 +++ b/karukan-im/core/src/core/engine/phrase.rs
-@@ -0,0 +1,682 @@
+@@ -0,0 +1,680 @@
 +//! Converting phrase by phrase.
 +//!
 +//! Space converts the whole reading and lists whole sentences. In a long
@@ -6732,6 +7920,7 @@ index 0000000..c7cac98
 +        let Some(path) = lattice.price(text, left, right) else {
 +            return whole();
 +        };
++        let path = lattice.apart(&path);
 +        let mut items: Vec<PhraseItem> = Vec::new();
 +        for phrase in lattice.phrases(&path) {
 +            let read: String = lattice.r[phrase.reading.clone()].iter().collect();
@@ -6879,7 +8068,7 @@ index 0000000..c7cac98
 +                true,
 +            ) {
 +                Some(ranking) => {
-+                    for ranked in Self::listed(&ranking) {
++                    for ranked in Self::listed_for_phrase(&ranking) {
 +                        let source = if chosen.contains(&ranked.text) {
 +                            CandidateSource::Learning
 +                        } else if beams.contains(&ranked.text) {
@@ -7019,20 +8208,17 @@ index 0000000..c7cac98
 +        self.show_phrases()
 +    }
 +
-+    /// 無変換 on the focused phrase: ひらがな → カタカナ → ﾊﾝｶｸ → ひらがな,
-+    /// a spelling that is none of them going to ひらがな.
++    /// 無変換 on the focused phrase: ひらがな → カタカナ → the English
++    /// word → ひらがな, a spelling that is none of them going to ひらがな
++    /// (see `switch_kana_type`).
 +    pub(super) fn switch_phrase_kana(&mut self) -> EngineResult {
-+        use super::mode::KanaForm;
-+        if let Some(edit) = &mut self.phrase_edit {
++        let focused = self.phrase_edit.as_ref().map(|edit| {
++            let item = &edit.items[edit.focus];
++            (item.reading.clone(), item.text.clone())
++        });
++        let next = focused.map(|(reading, text)| self.next_written_form(&reading, &text));
++        if let (Some(edit), Some(text)) = (&mut self.phrase_edit, next) {
 +            let item = &mut edit.items[edit.focus];
-+            let form = if item.text == KanaForm::Hiragana.render(&item.reading) {
-+                KanaForm::Katakana
-+            } else if item.text == KanaForm::Katakana.render(&item.reading) {
-+                KanaForm::HalfKatakana
-+            } else {
-+                KanaForm::Hiragana
-+            };
-+            let text = form.render(&item.reading);
 +            if let Some(candidates) = &mut item.candidates {
 +                let index = match candidates.candidates().iter().position(|c| c.text == text) {
 +                    Some(index) => index,
@@ -7292,7 +8478,7 @@ index 0000000..c7cac98
 +                            .all(|n| lattice.data.flags(n.lid) & pos::FUNCTION == 0)
 +                    });
 +                    if particle_free {
-+                        self.learn_word(&item.reading, &item.text, &word, None);
++                        self.learn_word(&item.reading, &item.text, &word, None, false);
 +                    }
 +                }
 +            }
@@ -9114,10 +10300,10 @@ index 0000000..a78ef78
 +}
 diff --git a/karukan-im/core/src/core/engine/rank.rs b/karukan-im/core/src/core/engine/rank.rs
 new file mode 100644
-index 0000000..58e6523
+index 0000000..0840acb
 --- /dev/null
 +++ b/karukan-im/core/src/core/engine/rank.rs
-@@ -0,0 +1,1180 @@
+@@ -0,0 +1,1820 @@
 +//! Ranking sentences with the model, the lattice and the user's record
 +//! together.
 +//!
@@ -9184,6 +10370,11 @@ index 0000000..58e6523
 +    let t = ((known - SHORT_CHARS) / (LONG_CHARS - SHORT_CHARS)).clamp(0.0, 1.0);
 +    SHORT_WEIGHT + (LONG_WEIGHT - SHORT_WEIGHT) * t
 +}
++/// What a sentence that begins with a particle is marked down by where
++/// nothing stands before it: nobody begins to write with は, を or に.
++/// The model does not know where the text begins (はちじにあう: は知事に会う,
++/// 4 nats ahead of 八時に会う).
++const LEADING_PARTICLE: f32 = 4.0;
 +/// A sentence that does not line up with the reading at all (the model
 +/// dropped or invented kana).
 +const UNALIGNED: f32 = 12.0;
@@ -9191,6 +10382,12 @@ index 0000000..58e6523
 +/// `Node::learned`), and for the reading right after the same word.
 +pub(super) const LEARNED: f32 = 8.0;
 +const AFTER: f32 = 8.0;
++/// A word picked before in the same place against another cut of the
++/// kana (see `user_score`).
++const RECUT: f32 = 8.0;
++/// A noun written a moment ago, among the other spellings of its kind
++/// over the same stretch (see `recent`): less than any pick.
++const RECENT: f32 = 3.0;
 +/// The same for a picked word that is one of several everyday words with
 +/// its reading (漢字 beside 感じ, 機会 beside 機械): each of those is at
 +/// most `EVERYDAY_COST` dear in the lattice data. Picking one of them
@@ -9208,14 +10405,28 @@ index 0000000..58e6523
 +/// per keystroke while typing.
 +const SPACE_PATHS: usize = 14;
 +const LIVE_PATHS: usize = 2;
++/// While typing, a short reading is where the lattice's cheapest
++/// sentences are furthest from what is meant (なにしに: 何市に, 何師に and
++/// only then 何しに) and where asking the model about one more costs
++/// least: `LIVE_SCORED_CHARS` characters' worth of sentences are taken,
++/// `LIVE_PATHS` to `MAX_LIVE_PATHS`.
++const MAX_LIVE_PATHS: usize = 5;
++const LIVE_SCORED_CHARS: usize = 32;
++fn live_paths(reading: usize) -> usize {
++    (LIVE_SCORED_CHARS / reading.max(1)).clamp(LIVE_PATHS, MAX_LIVE_PATHS)
++}
 +/// Respellings of one word of the leader taken as candidates, and rounds
 +/// of respelling after the leader changed.
 +const RESPELLINGS_PER_WORD: usize = 5;
 +const RESPELL_ROUNDS: usize = 2;
++/// Sentences behind the leader whose kana words' kanji twins are taken
++/// as candidates too (Space only).
++const TWINNED_OTHERS: usize = 3;
 +/// How far behind the leader a sentence may be and still be listed: any
 +/// sentence, and the leader with one word respelled (see `listed`).
 +const LIST_GAP: f32 = 8.0;
-+const RESPELLING_GAP: f32 = 16.0;
++const RESPELLING_GAP: f32 = 10.0;
++const PHRASE_RESPELLING_GAP: f32 = 16.0;
 +/// `kanji_preference`: a kana word's kanji spelling counts as "the same
 +/// word in kanji" when it is the same kind of word and at most this much
 +/// dearer (過ぎる 1 / すぎる 0, 出来る 804 / できる 0; not 有難う, 何故).
@@ -9262,6 +10473,10 @@ index 0000000..58e6523
 +    },
 +}
 +
++/// How a sentence is cut into words, and what kind each is (see
++/// `InputMethodEngine::weigh`, `Lattice::kind`).
++type Family = Vec<(usize, usize, u8)>;
++
 +/// A ranked sentence.
 +#[derive(Clone, Debug)]
 +pub(super) struct Ranked {
@@ -9278,6 +10493,9 @@ index 0000000..58e6523
 +    pub user: f32,
 +    /// What the collocation data adds (see `colloc`).
 +    pub colloc: f32,
++    /// The sentence's standing without the learning record: the model,
++    /// the lattice and the collocation data.
++    pub base: f32,
 +}
 +
 +/// The outcome of ranking one reading.
@@ -9385,6 +10603,25 @@ index 0000000..58e6523
 +        }
 +    }
 +
++    /// Whether a sentence begins with a particle and has a word that is
++    /// not the kana as typed (see `LEADING_PARTICLE`). Kana left as typed
++    /// is no sentence yet: な, typed so far, is not to become 名 for
++    /// beginning with a particle. With `auxiliaries`, an auxiliary there
++    /// counts too (な・西・に).
++    fn begins_with_particle(lattice: &Lattice, path: &Path, auxiliaries: bool) -> bool {
++        let as_typed = |n: &Node| {
++            n.surface
++                .chars()
++                .eq(lattice.r[n.start..n.end].iter().copied())
++        };
++        path.nodes.first().is_some_and(|first| {
++            let flags = lattice.data.flags(first.lid);
++            first.origin == Origin::Data
++                && flags & pos::FUNCTION != 0
++                && (auxiliaries || flags & pos::INFLECTS == 0)
++        }) && !path.nodes.iter().all(as_typed)
++    }
++
 +    /// Whether a word is an everyday word written with kanji that shares
 +    /// its reading with another such word (see `LEARNED_HOMOPHONE`).
 +    pub(super) fn has_everyday_namesake(lattice: &Lattice, node: &Node) -> bool {
@@ -9393,7 +10630,10 @@ index 0000000..58e6523
 +                && n.cost <= EVERYDAY_COST
 +                && prefer::kanji_count(&n.surface) > 0
 +        };
-+        everyday(node)
++        // (A word the user registered by hand is theirs, however common
++        // the lattice data thinks it: 乗 for じょう.)
++        !node.own
++            && everyday(node)
 +            && lattice.words_at(node.start).iter().any(|other| {
 +                other.end == node.end && other.surface != node.surface && everyday(other)
 +            })
@@ -9402,15 +10642,28 @@ index 0000000..58e6523
 +    /// What the learning record adds to a sentence: every word the user
 +    /// picked before for its reading, every word picked before right
 +    /// after the same word, and the words of their own dictionaries.
-+    fn user_score(&self, lattice: &Lattice, path: &Path, before: &str) -> f32 {
-+        let mut score = 0.0;
++    ///
++    /// Two sums. The first is for the words that have other dictionary
++    /// words over the same stretch — spellings the user prefers: it counts
++    /// only among sentences cut into the same words (see `weigh`). The
++    /// second is for the words no dictionary has (`Node::fresh`): those
++    /// the user taught, and they count against any other way to read the
++    /// kana.
++    fn user_score(&self, lattice: &Lattice, path: &Path, before: &str) -> (f32, f32) {
++        let (mut inside, mut across) = (0.0, 0.0);
 +        let mut prev = before.to_string();
 +        for node in &path.nodes {
 +            if !Self::is_word(lattice, node) {
 +                continue;
 +            }
-+            score += node.learned
-+                * if node.learned > 0.0 && Self::has_everyday_namesake(lattice, node) {
++            // (An older pick counts like an everyday namesake: the
++            // latest one is the word to show unless the sentence says
++            // otherwise — a name picked last week does not hold against
++            // the word picked today.)
++            let mut score = node.learned
++                * if node.learned > 0.0
++                    && (node.learned < 1.0 || Self::has_everyday_namesake(lattice, node))
++                {
 +                    LEARNED_HOMOPHONE
 +                } else {
 +                    LEARNED
@@ -9426,24 +10679,191 @@ index 0000000..58e6523
 +                    .filter(|other| {
 +                        other.end == node.end
 +                            && other.learned > 0.0
++                            && lattice.kind(other) == lattice.kind(node)
 +                            && Self::has_everyday_namesake(lattice, other)
 +                    })
 +                    .map(|other| other.learned * (LEARNED - LEARNED_HOMOPHONE))
 +                    .fold(0.0, f32::max);
 +            }
 +            let reading: String = lattice.r[node.start..node.end].iter().collect();
-+            if let Some(cache) = &self.learning
-+                && node.origin != Origin::Through
-+                && cache.after(&prev, &reading).as_deref() == Some(node.surface.as_str())
-+            {
++            // What was picked right after the same word is a pick for
++            // this very place: it counts whatever kind of word the
++            // conversion would have put there (矩形・状, the suffix,
++            // picked as 矩形・乗).
++            let picked_here = self.learning.as_ref().is_some_and(|cache| {
++                node.origin != Origin::Through
++                    && cache.after(&prev, &reading).as_deref() == Some(node.surface.as_str())
++            });
++            if picked_here {
 +                score += AFTER;
 +            }
-+            if node.origin == Origin::User && node.end - node.start >= MIN_USER_WORD_CHARS {
++            if node.origin == Origin::User
++                && node.end - node.start >= MIN_USER_WORD_CHARS
++                && (!node.topic || node.fresh)
++            {
 +                score += USER_WORD;
++            }
++            // Written a moment ago (see `recent`), and nothing picked.
++            if node.recent && node.learned == 0.0 {
++                score += RECENT;
++            }
++            if node.fresh || picked_here {
++                across += score;
++            } else {
++                inside += score;
++            }
++            // Picked here before against another cut of the kana (see
++            // `LearningCache::record_recut`): that there is a word here
++            // is what the pick said, and it counts against the other
++            // cuts.
++            if let Some(cache) = &self.learning
++                && node.origin != Origin::Through
++                && cache.recut(&prev, &reading).as_deref() == Some(node.surface.as_str())
++            {
++                across += RECUT;
 +            }
 +            prev = word_key(node);
 +        }
-+        score
++        (inside, across)
++    }
++
++    /// The sentences of `path` with the user's spellings in them, for the
++    /// model to be asked about: every word that has a spelling of the
++    /// same kind over the same stretch which the user picked (and which
++    /// is the latest pick there, or the one picked after the word before
++    /// it) written that way.
++    ///
++    /// First the sentence with every such word respelled; then, where
++    /// there are several, the sentences with one of them each — one bad
++    /// fit (an everyday word that is not the one meant here) must not
++    /// take the others down with it. `LEARNED_VARIANTS` at most.
++    fn learned_variants(&self, lattice: &Lattice, path: &Path, before: &str) -> Vec<String> {
++        const LEARNED_VARIANTS: usize = 3;
++        // (A word written a moment ago is such a spelling too.)
++        let wanted = |n: &Node| {
++            if n.learned == 0.0 && n.recent {
++                super::lattice::RECENT_WEIGHT
++            } else {
++                n.learned
++            }
++        };
++        let mut prev = before.to_string();
++        // (which word, the spelling)
++        let mut swaps: Vec<(usize, &Node)> = Vec::new();
++        for (at, node) in path.nodes.iter().enumerate() {
++            if !Self::is_word(lattice, node) {
++                continue;
++            }
++            let reading: String = lattice.r[node.start..node.end].iter().collect();
++            let after = self
++                .learning
++                .as_ref()
++                .and_then(|cache| cache.after(&prev, &reading));
++            let best = lattice
++                .words_at(node.start)
++                .iter()
++                // (For a spelling the user turned down, the kana of the
++                // same word is the one wanted.)
++                .filter(|other| {
++                    other.end == node.end
++                        && lattice.kind(other) == lattice.kind(node)
++                        && (wanted(other) > 0.0
++                            || (node.learned < 0.0
++                                && other.learned == 0.0
++                                && other.origin == Origin::Data
++                                && other.is_kana()))
++                })
++                .max_by(|a, b| {
++                    let key = |n: &Node| {
++                        (
++                            after.as_deref() == Some(n.surface.as_str()),
++                            (wanted(n) * 100.0) as i32,
++                        )
++                    };
++                    key(a).cmp(&key(b))
++                });
++            if let Some(best) = best
++                && best.surface != node.surface
++                && wanted(node) < wanted(best)
++            {
++                swaps.push((at, best));
++                prev = word_key(best);
++            } else {
++                prev = word_key(node);
++            }
++        }
++        let spell = |chosen: &[(usize, &Node)]| -> String {
++            path.nodes
++                .iter()
++                .enumerate()
++                .map(|(i, n)| {
++                    chosen
++                        .iter()
++                        .find(|(at, _)| *at == i)
++                        .map_or(n.surface.as_str(), |(_, other)| other.surface.as_str())
++                })
++                .collect()
++        };
++        let mut out = Vec::new();
++        if swaps.is_empty() {
++            return out;
++        }
++        out.push(spell(&swaps));
++        if swaps.len() > 1 {
++            for swap in &swaps {
++                if out.len() >= LEARNED_VARIANTS {
++                    break;
++                }
++                out.push(spell(std::slice::from_ref(swap)));
++            }
++        }
++        out
++    }
++
++    /// `path` with each word that is the user's own (`is_spoken_for`) written as the cheapest other word of its
++    /// kind over the same stretch: the sentence the model is asked about
++    /// in its place. `None` when no word of the path is, or one of them
++    /// has no such other word.
++    fn without_own_words(lattice: &Lattice, path: &Path) -> Option<String> {
++        let mut any = false;
++        let mut text = String::new();
++        for node in &path.nodes {
++            if !Self::is_spoken_for(lattice, node) || node.fresh {
++                text.push_str(&node.surface);
++                continue;
++            }
++            let other = lattice
++                .words_at(node.start)
++                .iter()
++                .filter(|other| {
++                    other.end == node.end
++                        && lattice.kind(other) == lattice.kind(node)
++                        && !Self::is_spoken_for(lattice, other)
++                        && other.learned >= 0.0
++                        && matches!(other.origin, Origin::Data | Origin::System)
++                })
++                .min_by_key(|other| other.price)?;
++            text.push_str(&other.surface);
++            any = true;
++        }
++        any.then_some(text)
++    }
++
++    /// Whether the model's opinion of a word's spelling is no evidence:
++    /// a word the user registered by hand, a name of what they write
++    /// about, or a picked word that is not one of the lattice data's
++    /// (a name, a symbol, a spelling of their own), or the kana when
++    /// that is the latest pick for the reading (the word left as typed
++    /// is no spelling the model could be right about). A word of the
++    /// lattice data that was picked is one the model has read: 隙 picked
++    /// for すき, こっちが好き is still for the model to say — and for the
++    /// words around: 明日は雨が降る, whatever was picked for あめ.
++    fn is_spoken_for(lattice: &Lattice, node: &Node) -> bool {
++        Self::is_word(lattice, node)
++            && (node.own
++                || node.topic
++                || (node.learned > 0.0 && node.origin != Origin::Data)
++                || (node.learned >= 1.0 && node.is_kana()))
 +    }
 +
 +    /// The leader with one word respelled, for each of its words: the
@@ -9629,11 +11049,17 @@ index 0000000..58e6523
 +            0.0
 +        } else if node.cost - twin.cost >= COMMONER_BY {
 +            // The kanji is the usual spelling and the kana the rare one
-+            // (なに 2121 / 何 1094, あした 4339 / 明日 3087).
-+            TOP_MARGIN
++            // (なに 2121 / 何 1094, わたし 2474 / 私 1263, あした 4339 /
++            // 明日 3087). The model writes such a word in kana after some
++            // sentences and in kanji after others, by 5 to 7 nats, for no
++            // reason a reader could name: `kanji_preference` is asked on
++            // top, for the same word to be written the same way.
++            return TOP_MARGIN + self.config.kanji_preference;
 +        } else if node.end - node.start >= MIN_COMMON_CHARS {
 +            match twin.cost {
-+                cost if cost <= TOP_COST => TOP_MARGIN,
++                // (As above: わたし 0 / 私 263 are both among the commonest
++                // words there are.)
++                cost if cost <= TOP_COST => return TOP_MARGIN + self.config.kanji_preference,
 +                cost if cost <= COMMON_COST => COMMON_MARGIN,
 +                _ => 0.0,
 +            }
@@ -9705,7 +11131,7 @@ index 0000000..58e6523
 +        }
 +        let count = match purpose {
 +            Purpose::Space | Purpose::Phrase { .. } => SPACE_PATHS,
-+            Purpose::Live => LIVE_PATHS,
++            Purpose::Live => live_paths(reading.chars().count()),
 +        };
 +        let cheapest = lattice.nbest(left, right, count);
 +        // The lattice's cut with the model's words: where the model's
@@ -9771,6 +11197,11 @@ index 0000000..58e6523
 +            return None;
 +        }
 +        let around = self.colloc_context(lctx, rctx);
++        // Nothing before the reading, or the end of a sentence, a comma,
++        // a bracket: what is typed begins there. (A phrase taken out of
++        // the middle of a conversion does not.)
++        let starts_sentence =
++            left == Edge::Closed && !matches!(purpose, Purpose::Phrase { first: false, .. });
 +        // The first answers with a word replaced by the namesake the
 +        // words around it go with (あつい本: 熱い → 厚い): asked about
 +        // right after the first answer, whatever the budget.
@@ -9792,13 +11223,38 @@ index 0000000..58e6523
 +                added += 1;
 +            }
 +        }
++        // The first answers with the user's own spellings in them, and
++        // the answers that have a word of the user's own with the word
++        // the model would be asked about in its place (see
++        // `learned_variants`, `vouch_for_user_words`).
++        if use_learning {
++            let first: Vec<(usize, Path)> = texts
++                .iter()
++                .enumerate()
++                .take(offered.max(2))
++                .filter_map(|(at, text)| Some((at, paths.get(text)?.clone()?)))
++                .collect();
++            let mut inserted = 0;
++            for (at, path) in first {
++                let mut more = self.learned_variants(&lattice, &path, &before);
++                more.extend(Self::without_own_words(&lattice, &path));
++                for text in more {
++                    if wanted(&text) && !texts.contains(&text) {
++                        paths.insert(text.clone(), lattice.price(&text, left, right));
++                        texts.insert((at + 1 + inserted).min(texts.len()), text);
++                        inserted += 1;
++                    }
++                }
++            }
++            added += inserted;
++        }
 +        // What may be scored: about SCORE_BUDGET_CHARS characters in all.
 +        let budget = added
 +            + match purpose {
 +                Purpose::Space | Purpose::Phrase { .. } => (prefer::SCORE_BUDGET_CHARS
 +                    / reading.chars().count().max(1))
 +                .clamp(prefer::MIN_SCORED, prefer::MAX_SCORED),
-+                Purpose::Live => LIVE_PATHS + 2,
++                Purpose::Live => count + 2,
 +            };
 +
 +        // The kanji twins of the first answers' kana words are asked about
@@ -9812,8 +11268,8 @@ index 0000000..58e6523
 +            .iter()
 +            .take(ahead)
 +            .filter_map(|text| paths.get(text).and_then(Option::as_ref))
-+            .flat_map(|path| self.twin_swaps(&lattice, path, left))
-+            .map(|(text, _, _)| text)
++            .flat_map(|path| self.twin_swaps(&lattice, path, left, right))
++            .map(|(text, _, _, _)| text)
 +            .filter(|text| !texts.contains(text))
 +            .collect();
 +
@@ -9857,16 +11313,19 @@ index 0000000..58e6523
 +                    }
 +                }
 +            }
-+            let vouched = Self::vouch_for_user_words(&texts, &paths, &scores);
++            let vouched = Self::vouch_for_user_words(&lattice, &texts, &paths, &scores, false);
++            let plain = Self::vouch_for_user_words(&lattice, &texts, &paths, &scores, true);
 +            list = self.weigh(
 +                &lattice,
 +                &texts,
 +                &paths,
 +                &vouched,
++                &plain,
 +                &before,
 +                &around,
 +                use_learning,
 +                weight,
++                starts_sentence,
 +            );
 +            Self::prefer_commoner(&mut list);
 +            if round == rounds {
@@ -9877,7 +11336,22 @@ index 0000000..58e6523
 +                break;
 +            };
 +            let mut added = false;
-+            for text in self.respellings(&lattice, &leader) {
++            // And the kanji twins of the kana words of the sentences
++            // next to it: お前何しに来たの is not a respelling of the
++            // leader, and it must be there to be picked.
++            let twins_of_others: Vec<String> = list
++                .iter()
++                .skip(1)
++                .take(TWINNED_OTHERS)
++                .filter_map(|ranked| ranked.path.as_ref())
++                .flat_map(|path| self.twin_swaps(&lattice, path, left, right))
++                .map(|(text, _, _, _)| text)
++                .collect();
++            for text in self
++                .respellings(&lattice, &leader)
++                .into_iter()
++                .chain(twins_of_others)
++            {
 +                if wanted(&text) && !texts.contains(&text) {
 +                    paths.insert(text.clone(), lattice.price(&text, left, right));
 +                    texts.push(text);
@@ -9889,7 +11363,7 @@ index 0000000..58e6523
 +            }
 +        }
 +        let list = self.prefer_kanji(
-+            &lattice, left, right, list, reading, lctx, judge, &before, &around,
++            &lattice, left, right, list, reading, lctx, judge, &before, &around, weight,
 +        );
 +        Some(Ranking {
 +            lattice,
@@ -9899,38 +11373,69 @@ index 0000000..58e6523
 +        })
 +    }
 +
-+    /// The model's scores, with the user's own dictionary words spoken
-+    /// for. The model has never seen a word like 胡桃 read ふーたお, so it
++    /// The model's scores, with the user's words spoken for.
++    ///
++    /// The model has never seen a word like 胡桃 read ふーたお, so it
 +    /// scores a sentence with it far below its own guess フータオ — a
 +    /// spelling it made up for kana no dictionary knows. That guess is no
-+    /// evidence against the word the user registered for exactly those
++    /// evidence against the word a user dictionary has for exactly those
 +    /// kana: a sentence with such a word counts as much as the same
 +    /// sentence with the made-up spelling in its place. (Where the
 +    /// dictionaries do know words for the kana — うらやましかった,
 +    /// registered as a character's name — the model's verdict stands.)
++    ///
++    /// A word that is the user's own (`is_spoken_for`) is spoken for against
++    /// any other word of its kind over the same stretch: 甚爾 is 27 nats
++    /// behind 当時 to a model that has never read the name, and no bonus
++    /// for a pick would ever make up for that. What the model thinks of
++    /// the sentence around the word still counts — and of whether a word
++    /// stands there at all: against the same kana cut into other words
++    /// (ちりょうして as 治療・して, not ち・量・して) nothing is spoken for.
++    ///
++    /// With `new_words_only`, only the words no dictionary has over
++    /// their stretch are spoken for: the scores by which a way of
++    /// cutting the reading stands among the other ways (see `weigh`).
 +    fn vouch_for_user_words(
++        lattice: &Lattice,
 +        texts: &[String],
 +        paths: &HashMap<String, Option<Path>>,
 +        scores: &HashMap<String, f32>,
++        new_words_only: bool,
 +    ) -> HashMap<String, f32> {
 +        let path_of = |text: &String| paths.get(text).and_then(Option::as_ref);
-+        let is_user_word =
-+            |n: &Node| n.origin == Origin::User && n.end - n.start >= MIN_USER_WORD_CHARS;
++        let is_owned = |n: &Node| Self::is_spoken_for(lattice, n) && !n.fresh;
++        let is_user_word = |n: &Node| {
++            (n.origin == Origin::User && n.end - n.start >= MIN_USER_WORD_CHARS)
++                || (n.fresh && Self::is_spoken_for(lattice, n))
++        };
 +        let mut vouched = scores.clone();
 +        for text in texts {
-+            let (Some(path), Some(own)) = (path_of(text), scores.get(text)) else {
++            let Some(path) = path_of(text) else {
 +                continue;
 +            };
-+            let spans: Vec<(usize, usize)> = path
++            // A word the user registered by hand, or one of what they
++            // write about, for kana that no other dictionary has one
++            // word for (無量空処) is spoken for against any way to cut
++            // those kana (無料・空所): it is in that dictionary for
++            // exactly this. (Not a word of the other user dictionaries:
++            // those come by the ten thousand, and one of them reads
++            // うらやましかった.)
++            let registered = |n: &Node| n.fresh && (n.own || n.topic);
++            // (start, end, the user's own, its kind, registered)
++            let spans: Vec<(usize, usize, bool, u8, bool)> = path
 +                .nodes
 +                .iter()
-+                .filter(|n| is_user_word(n))
-+                .map(|n| (n.start, n.end))
++                .filter(|n| (is_owned(n) && !new_words_only) || is_user_word(n))
++                .map(|n| (n.start, n.end, is_owned(n), lattice.kind(n), registered(n)))
 +                .collect();
 +            if spans.is_empty() {
 +                continue;
 +            }
-+            let inside = |n: &Node| spans.iter().any(|(s, e)| n.start >= *s && n.end <= *e);
++            let inside = |n: &Node| {
++                spans
++                    .iter()
++                    .any(|(s, e, _, _, _)| n.start >= *s && n.end <= *e)
++            };
 +            let outside = |path: &Path| -> Option<Vec<(usize, usize, String)>> {
 +                let mut rest = Vec::new();
 +                for n in &path.nodes {
@@ -9938,7 +11443,10 @@ index 0000000..58e6523
 +                        continue;
 +                    }
 +                    // A word across the edge of a span: no match.
-+                    if spans.iter().any(|(s, e)| n.start < *e && n.end > *s) {
++                    if spans
++                        .iter()
++                        .any(|(s, e, _, _, _)| n.start < *e && n.end > *s)
++                    {
 +                        return None;
 +                    }
 +                    rest.push((n.start, n.end, n.surface.clone()));
@@ -9953,23 +11461,49 @@ index 0000000..58e6523
 +                .filter(|other| *other != text)
 +                .filter_map(|other| Some((path_of(other)?, *scores.get(other)?)))
 +                .filter(|(other, _)| {
-+                    // The same sentence around the spans, and in each span
-+                    // kana no dictionary has a word for.
++                    // The same sentence around the spans; in the span of
++                    // a word of the user's own, one other word of its
++                    // kind; in the span of a word only the user's
++                    // dictionaries have, kana no dictionary has a word
++                    // for.
 +                    outside(other).as_ref() == Some(&mine)
-+                        && spans.iter().all(|(s, e)| {
++                        && spans.iter().all(|(s, e, owned, kind, registered)| {
 +                            let mut within =
 +                                other.nodes.iter().filter(|n| n.start >= *s && n.end <= *e);
++                            if *registered {
++                                return within.all(|n| !Self::is_spoken_for(lattice, n));
++                            }
++                            if *owned {
++                                return within.next().is_some_and(|n| {
++                                    n.start == *s
++                                        && n.end == *e
++                                        && lattice.kind(n) == *kind
++                                        && !is_owned(n)
++                                });
++                            }
++                            // (A spelling the user picked for a piece
++                            // of the kana — がん → ガン inside らせんがん
++                            // — is no dictionary's word for them
++                            // either.)
 +                            let mut unknown = false;
 +                            let all = within.all(|n| {
-+                                unknown |= matches!(n.origin, Origin::Guess | Origin::Kana);
++                                unknown |= matches!(
++                                    n.origin,
++                                    Origin::Guess | Origin::Kana | Origin::Learned
++                                );
 +                                n.origin != Origin::User
 +                            });
 +                            all && unknown
 +                        })
 +                })
 +                .map(|(_, score)| score)
-+                .fold(*own, f32::max);
-+            vouched.insert(text.clone(), best);
++                .fold(
++                    scores.get(text).copied().unwrap_or(f32::NEG_INFINITY),
++                    f32::max,
++                );
++            if best.is_finite() {
++                vouched.insert(text.clone(), best);
++            }
 +        }
 +        vouched
 +    }
@@ -9984,11 +11518,15 @@ index 0000000..58e6523
 +        texts: &[String],
 +        paths: &HashMap<String, Option<Path>>,
 +        scores: &HashMap<String, f32>,
++        plain: &HashMap<String, f32>,
 +        before: &str,
 +        around: &Around,
 +        use_learning: bool,
 +        weight: f32,
++        starts_sentence: bool,
 +    ) -> Vec<Ranked> {
++        let begins_with_particle =
++            |path: &Path| starts_sentence && Self::begins_with_particle(lattice, path, false);
 +        let cheapest = paths
 +            .values()
 +            .flatten()
@@ -10026,24 +11564,83 @@ index 0000000..58e6523
 +                let prior = match (&path, scores.is_empty()) {
 +                    (Some(path), true) => -((path.cost - cheapest) as f32) / 500.0,
 +                    _ => prior,
++                } - match &path {
++                    Some(path) if begins_with_particle(path) => LEADING_PARTICLE,
++                    _ => 0.0,
 +                };
-+                let user = path
++                let (inside, across) = path
 +                    .as_ref()
 +                    .filter(|_| use_learning)
-+                    .map_or(0.0, |path| self.user_score(lattice, path, before));
++                    .map_or((0.0, 0.0), |path| self.user_score(lattice, path, before));
 +                let colloc = says.get(text).copied().unwrap_or(0.0);
 +                let model = scores.get(text).copied();
++                let base = model.unwrap_or(unknown) + prior + colloc;
 +                Ranked {
 +                    text: text.clone(),
-+                    score: model.unwrap_or(unknown) + prior + user + colloc,
++                    // (`inside` is settled among the sentences cut alike,
++                    // below.)
++                    score: base + inside,
 +                    model,
 +                    path,
 +                    prior,
-+                    user,
++                    user: across,
 +                    colloc,
++                    base,
 +                }
 +            })
 +            .collect();
++        // The spellings the user prefers are weighed among the sentences
++        // that are cut into the same words of the same kinds — a family.
++        // The best of a family stands among the other families exactly
++        // where the family's best sentence would stand without the
++        // learning record; the others of the family follow it by what
++        // they are behind. So the record says how a word is written, and
++        // never that a word is there: ちりょうして is 治療して to the model
++        // and the lattice, and that 量 was picked for りょう three times
++        // does not make it ち量して.
++        let family = |ranked: &Ranked| -> Option<Family> {
++            ranked.path.as_ref().map(|path| {
++                path.nodes
++                    .iter()
++                    .map(|n| (n.start, n.end, lattice.kind(n)))
++                    .collect()
++            })
++        };
++        let families: Vec<Option<Family>> = list.iter().map(family).collect();
++        // (Where a family stands is said without speaking for the
++        // user's spellings: `plain` has the model's own scores for
++        // those, and speaks only for the words no dictionary has.)
++        let mut standing: HashMap<&Family, (f32, f32)> = HashMap::new();
++        for (ranked, family) in list.iter().zip(&families) {
++            if let Some(family) = family {
++                let entry = standing
++                    .entry(family)
++                    .or_insert((f32::NEG_INFINITY, f32::NEG_INFINITY));
++                let unspoken = plain.get(&ranked.text).copied().unwrap_or(unknown)
++                    + ranked.prior
++                    + ranked.colloc;
++                entry.0 = entry.0.max(unspoken);
++                entry.1 = entry.1.max(ranked.score);
++            }
++        }
++        let settled: Vec<f32> = list
++            .iter()
++            .zip(&families)
++            .map(
++                |(ranked, family)| match family.as_ref().and_then(|f| standing.get(f)) {
++                    // (A family of sentences that all have a spelling the
++                    // user turned down stands where it stood, and each of
++                    // them behind that by what was turned down.)
++                    Some((best_base, best)) => best_base + (ranked.score - best.max(*best_base)),
++                    None => ranked.score,
++                },
++            )
++            .collect();
++        for (ranked, settled) in list.iter_mut().zip(settled) {
++            let inside = ranked.score - ranked.base;
++            ranked.score = settled + ranked.user;
++            ranked.user += inside;
++        }
 +        list.sort_by(|a, b| b.score.total_cmp(&a.score));
 +        list
 +    }
@@ -10100,7 +11697,29 @@ index 0000000..58e6523
 +    /// `path` with one kana word written as its kanji twin, for each word
 +    /// that has one (`kanji_twins`): the sentence, the twin's margin and
 +    /// which word of the path it stands for.
-+    fn twin_swaps(&self, lattice: &Lattice, path: &Path, left: Edge) -> Vec<(String, f32, usize)> {
++    ///
++    /// A stretch of kana may be cut into other words than the ones meant
++    /// (なにがしたいの as なにがし・たい・の, the cheapest way to read those
++    /// kana as they stand): the nouns in kana that the lattice has inside
++    /// such a stretch, before a particle or at its end, are looked at
++    /// too, where the sentence with the twin
++    /// costs no more than `RUN_SWAP_COST` over the path — the `RUN_SWAPS`
++    /// cheapest of them.
++    fn twin_swaps(
++        &self,
++        lattice: &Lattice,
++        path: &Path,
++        left: Edge,
++        right: Edge,
++    ) -> Vec<(String, f32, usize, bool)> {
++        const RUN_SWAPS: usize = 4;
++        /// (なにこれ is a word of its own, 1039 cheaper than 何・これ; so
++        /// is なにしてんの to a dictionary of phrases, 2479 cheaper than
++        /// 何・し・てん・の. `prefer_kanji` weighs the price.)
++        const RUN_SWAP_COST: i32 = 3000;
++        /// The shortest word looked at inside a stretch of kana: one kana
++        /// is a noun's reading in any text (し: 市, 氏, 師, 死).
++        const MIN_RUN_WORD_CHARS: usize = 2;
 +        let mut out = Vec::new();
 +        for (at, node) in path.nodes.iter().enumerate() {
 +            let prev = at.checked_sub(1).map(|i| &path.nodes[i]);
@@ -10117,7 +11736,128 @@ index 0000000..58e6523
 +                        }
 +                    })
 +                    .collect();
-+                out.push((text, margin, at));
++                out.push((text, margin, at, false));
++            }
++        }
++        // (No sentence begins with a particle or an auxiliary: な・西・に.)
++        if left == Edge::Closed {
++            out.retain(|(text, _, _, _)| {
++                lattice
++                    .price(text, left, right)
++                    .is_none_or(|priced| !Self::begins_with_particle(lattice, &priced, true))
++            });
++        }
++        let as_typed = |n: &Node| {
++            n.is_kana()
++                && n.surface
++                    .chars()
++                    .eq(lattice.r[n.start..n.end].iter().copied())
++        };
++        let text: Vec<char> = path.nodes.iter().flat_map(|n| n.surface.chars()).collect();
++        let mut inner: Vec<(i32, String, f32, usize)> = Vec::new();
++        let (mut i, mut offset) = (0, 0);
++        while i < path.nodes.len() {
++            if !as_typed(&path.nodes[i]) {
++                offset += path.nodes[i].surface.chars().count();
++                i += 1;
++                continue;
++            }
++            let first = i;
++            while i < path.nodes.len() && as_typed(&path.nodes[i]) {
++                i += 1;
++            }
++            let (from, to) = (path.nodes[first].start, path.nodes[i - 1].end);
++            for start in from..to {
++                for word in lattice.words_at(start) {
++                    let cut_there = path.nodes[first..i]
++                        .iter()
++                        .any(|n| n.start == word.start && n.end == word.end);
++                    // (Not where the path has a particle or an auxiliary:
++                    // もの・はいらん is not もの・入らん.)
++                    // (A "particle" that begins the text is none: な of
++                    // な・にし・に is the beginning of なに.)
++                    let on_function = path.nodes[first..i].iter().any(|n| {
++                        n.start <= start
++                            && start < n.end
++                            && lattice.data.flags(n.lid) & pos::FUNCTION != 0
++                            && !(n.start == 0 && left == Edge::Closed)
++                    });
++                    if word.end > to
++                        || cut_there
++                        || !as_typed(word)
++                        || word.end - word.start < MIN_RUN_WORD_CHARS
++                    {
++                        continue;
++                    }
++                    for (twin, margin) in self.kanji_twins(lattice, word, None, left) {
++                        // (The words nearly always written in kanji —
++                        // 何, 私 — are looked for even there: お前・な・
++                        // にし・に is お前・何・し・に.)
++                        if margin <= 0.0 || (on_function && margin <= self.config.kanji_preference)
++                        {
++                            continue;
++                        }
++                        let swapped: String = text[..offset + (start - from)]
++                            .iter()
++                            .copied()
++                            .chain(twin.surface.chars())
++                            .chain(text[offset + (word.end - from)..].iter().copied())
++                            .collect();
++                        let Some(priced) = lattice.price(&swapped, left, right) else {
++                            continue;
++                        };
++                        // The twin as a word of its own there: a noun, with
++                        // a particle or nothing after it (かわいそうな is
++                        // not 可愛・そうな) — a pronoun also right before
++                        // another word, as people talk: 何してるの, 何それ.
++                        let pronoun = lattice.data.feature(twin.lid).contains("代名詞");
++                        let stands_free = |next: Option<&Node>| {
++                            next.is_none_or(|next| {
++                                let flags = lattice.data.flags(next.lid);
++                                (flags & pos::FUNCTION != 0 && flags & pos::INFLECTS == 0)
++                                    || (pronoun
++                                        && next.origin == Origin::Data
++                                        && flags & pos::CONTENT != 0)
++                            })
++                        };
++                        let has_twin = lattice.data.flags(twin.lid) & pos::NOUN != 0
++                            && priced.nodes.iter().enumerate().any(|(k, n)| {
++                                n.start == start
++                                    && n.end == word.end
++                                    && n.surface == twin.surface
++                                    && stands_free(priced.nodes.get(k + 1))
++                            });
++                        if has_twin
++                            && priced.cost <= path.cost.saturating_add(RUN_SWAP_COST)
++                            && !(left == Edge::Closed
++                                && Self::begins_with_particle(lattice, &priced, true))
++                        {
++                            // (A key of its own for the stretch, past the
++                            // path's words.)
++                            let key = path.nodes.len() + start * (lattice.r.len() + 1) + word.end;
++                            inner.push((priced.cost, swapped, margin, key));
++                        }
++                    }
++                }
++            }
++            offset += to - from;
++        }
++        // The spellings with the widest margin first (the commonest
++        // words: 何, 私), then the cheapest sentences.
++        inner.sort_by(|a, b| {
++            b.2.total_cmp(&a.2)
++                .then_with(|| a.0.cmp(&b.0))
++                .then_with(|| a.1.cmp(&b.1))
++        });
++        let mut taken: Vec<&str> = Vec::new();
++        for (_, text, margin, key) in &inner {
++            if taken.len() >= RUN_SWAPS {
++                break;
++            }
++            if !taken.contains(&text.as_str()) && !out.iter().any(|(known, _, _, _)| known == text)
++            {
++                taken.push(text);
++                out.push((text.clone(), *margin, *key, true));
 +            }
 +        }
 +        out
@@ -10138,6 +11878,7 @@ index 0000000..58e6523
 +        judge: ModelRole,
 +        before: &str,
 +        around: &Around,
++        weight: f32,
 +    ) -> Vec<Ranked> {
 +        for _ in 0..MAX_KANJI_SWAPS {
 +            let Some(leader) = list.first().cloned() else {
@@ -10146,20 +11887,22 @@ index 0000000..58e6523
 +            let Some(path) = leader.path.as_ref() else {
 +                break;
 +            };
-+            let swaps = self.twin_swaps(lattice, path, left);
++            let swaps = self.twin_swaps(lattice, path, left, right);
 +            if swaps.is_empty() {
 +                break;
 +            }
 +            let ask: Vec<&str> = std::iter::once(leader.text.as_str())
-+                .chain(swaps.iter().map(|(text, _, _)| text.as_str()))
++                .chain(swaps.iter().map(|(text, _, _, _)| text.as_str()))
 +                .collect();
 +            let Some(found) = self.model_scores_from(judge, reading, lctx, &ask) else {
 +                break;
 +            };
 +            let model = found[0];
-+            // Only the model's opinion is compared: the two sentences
-+            // differ in one word's spelling, which the lattice prices the
-+            // same within `KANJI_TWIN_COST`.
++            // Only the model's opinion is compared where the two
++            // sentences differ in one word's spelling, which the lattice
++            // prices the same within `KANJI_TWIN_COST`. A twin found
++            // inside a stretch of kana cuts the kana into other words:
++            // there the lattice has its say as in the ranking (`weigh`).
 +            struct Twin<'a> {
 +                text: &'a String,
 +                score: f32,
@@ -10171,12 +11914,25 @@ index 0000000..58e6523
 +            let twins: Vec<Twin> = swaps
 +                .iter()
 +                .zip(found[1..].iter().copied())
-+                .map(|((text, margin, at), score)| Twin {
-+                    text,
-+                    score,
-+                    margin: *margin,
-+                    at: *at,
-+                    path: lattice.price(text, left, right),
++                .map(|((text, margin, at, inner), score)| {
++                    let priced = lattice.price(text, left, right);
++                    // A twin found inside a stretch of kana cuts the
++                    // kana into other words than the leader's (なにしに,
++                    // still being typed, is な・にし・に to the lattice,
++                    // and 何 belongs to another cut): its sentence is
++                    // weighed with the lattice's price for it, as in the
++                    // ranking.
++                    let recut = match (&priced, inner) {
++                        (Some(priced), true) => weight * (path.cost - priced.cost) as f32 / 500.0,
++                        _ => 0.0,
++                    };
++                    Twin {
++                        text,
++                        score: score + recut,
++                        margin: *margin,
++                        at: *at,
++                        path: priced,
++                    }
 +                })
 +                .collect();
 +            // Which of several kanji it is (かみ: 髪 or 紙), the words
@@ -10230,21 +11986,26 @@ index 0000000..58e6523
 +                    }
 +                })
 +                .collect();
-+            let Some((text, score, path)) = twins
++            let passing: Vec<(Twin, f32)> = twins
 +                .into_iter()
 +                .zip(says)
 +                .zip(margins)
 +                .filter(|((twin, says), margin)| {
 +                    *margin > 0.0 && twin.score + *says >= model - *margin
 +                })
-+                .max_by(|a, b| (a.0.0.score + a.0.1).total_cmp(&(b.0.0.score + b.0.1)))
-+                .map(|((twin, _), _)| (twin.text, twin.score, twin.path))
++                .map(|((twin, says), _)| (twin, says))
++                .collect();
++            let Some((text, score, path)) = passing
++                .into_iter()
++                .max_by(|a, b| (a.0.score + a.1).total_cmp(&(b.0.score + b.1)))
++                .map(|(twin, _)| (twin.text, twin.score, twin.path))
 +            else {
 +                break;
 +            };
-+            let user = path
++            let (inside, across) = path
 +                .as_ref()
-+                .map_or(0.0, |path| self.user_score(lattice, path, before));
++                .map_or((0.0, 0.0), |path| self.user_score(lattice, path, before));
++            let user = inside + across;
 +            list.retain(|known| known.text != *text);
 +            list.insert(
 +                0,
@@ -10257,6 +12018,7 @@ index 0000000..58e6523
 +                    prior: leader.prior,
 +                    user,
 +                    colloc: leader.colloc,
++                    base: leader.base.max(score + leader.prior + leader.colloc),
 +                },
 +            );
 +        }
@@ -10265,9 +12027,26 @@ index 0000000..58e6523
 +
 +    /// The ranked sentences worth listing: the leader; the leader with
 +    /// one word respelled (a real homophone) unless the sum puts it
-+    /// `RESPELLING_GAP` behind; any other sentence within `LIST_GAP`; and
-+    /// whatever holds a word the user picked before.
++    /// `RESPELLING_GAP` behind; and any other sentence within `LIST_GAP`.
++    ///
++    /// Not one that is a word cut in two where no one would cut it: a
++    /// word of one kana that stands on its own, right next to another
++    /// such word and not where the leader has one (いらん as い・欄, い・卵:
++    /// each a word, together nothing). How far behind such a sentence is
++    /// depends on how sure the model is of the leader, and after an odd
++    /// context it is not far enough.
 +    pub(super) fn listed(ranking: &Ranking) -> Vec<&Ranked> {
++        Self::listed_within(ranking, RESPELLING_GAP)
++    }
++
++    /// `listed`, for the candidates of one phrase: there a respelling is
++    /// what the list is for (あしたの: 明日の, 朝の, 芦田の), and it may be
++    /// `PHRASE_RESPELLING_GAP` behind.
++    pub(super) fn listed_for_phrase(ranking: &Ranking) -> Vec<&Ranked> {
++        Self::listed_within(ranking, PHRASE_RESPELLING_GAP)
++    }
++
++    fn listed_within(ranking: &Ranking, respelling_gap: f32) -> Vec<&Ranked> {
 +        let Some(leader) = ranking.list.first() else {
 +            return Vec::new();
 +        };
@@ -10287,23 +12066,70 @@ index 0000000..58e6523
 +            }
 +            _ => false,
 +        };
++        // How far behind: without what the learning record adds. A word
++        // the user picked puts its sentence 8 nats ahead, and the others
++        // are no worse candidates for that (こくせん: 黒閃 first, 国選 still
++        // listed).
++        let base = |ranked: &Ranked| ranked.base;
++        let top = ranking
++            .list
++            .iter()
++            .map(base)
++            .fold(f32::NEG_INFINITY, f32::max);
++        let lattice = &ranking.lattice;
++        let stands = |n: &Node| match n.origin {
++            Origin::Through => false,
++            Origin::Kana => true,
++            _ => lattice.data.flags(n.lid) & (pos::FUNCTION | pos::SYMBOL | pos::NUMBER) == 0,
++        };
++        let splinter = |other: &Ranked| {
++            let Some(path) = &other.path else {
++                return false;
++            };
++            // (A verb's one kana is a word wherever it stands: 何・し・に.)
++            let inflects = |n: &Node| {
++                n.origin == Origin::Data && lattice.data.flags(n.lid) & pos::INFLECTS != 0
++            };
++            // (Where the leader has a word of one kana that is no verb:
++            // its し, the verb, does not make なに・市・に a sentence.)
++            let in_leader = |n: &Node| {
++                leader.path.as_ref().is_some_and(|path| {
++                    path.nodes
++                        .iter()
++                        .any(|l| l.start == n.start && l.end == n.end && !inflects(l))
++                })
++            };
++            path.nodes.iter().enumerate().any(|(at, n)| {
++                n.end - n.start == 1
++                    && stands(n)
++                    && !inflects(n)
++                    && n.learned <= 0.0
++                    && !in_leader(n)
++                    && (at.checked_sub(1).is_some_and(|i| stands(&path.nodes[i]))
++                        || path.nodes.get(at + 1).is_some_and(stands))
++            })
++        };
 +        ranking
 +            .list
 +            .iter()
-+            .filter(|ranked| {
-+                ranked.score >= leader.score - LIST_GAP
-+                    || ranked.user > 0.0
-+                    || (respells(ranked) && ranked.score >= leader.score - RESPELLING_GAP)
++            .enumerate()
++            .filter(|(at, ranked)| {
++                let merit = base(ranked);
++                *at == 0
++                    || (!splinter(ranked)
++                        && (merit >= top - LIST_GAP
++                            || (respells(ranked) && merit >= top - respelling_gap)))
 +            })
++            .map(|(_, ranked)| ranked)
 +            .collect()
 +    }
 +}
 diff --git a/karukan-im/core/src/core/engine/ranked.rs b/karukan-im/core/src/core/engine/ranked.rs
 new file mode 100644
-index 0000000..c1a2688
+index 0000000..6b7dc29
 --- /dev/null
 +++ b/karukan-im/core/src/core/engine/ranked.rs
-@@ -0,0 +1,422 @@
+@@ -0,0 +1,476 @@
 +//! Space with the lattice: the candidate list built from the ranking
 +//! (`rank`), what is remembered about it while the conversion is open,
 +//! and what a choice from it teaches.
@@ -10421,6 +12247,19 @@ index 0000000..c1a2688
 +            }
 +        }
 +
++        // The words of what the user writes about are weighed in the
++        // ranking like everyday words (see `mark_topic`): they do not
++        // outrank it for being in a user dictionary (ゆき: 雪 before 由基).
++        let topical: Vec<String> = self
++            .dicts
++            .topic
++            .as_ref()
++            .and_then(|topic| topic.exact_match_search(reading))
++            .map(|hit| hit.candidates.iter().map(|c| c.surface.clone()).collect())
++            .unwrap_or_default();
++        let (topic_exact, user_exact): (Vec<_>, Vec<_>) = user_exact
++            .into_iter()
++            .partition(|ac| topical.contains(&ac.text));
 +        let listed = Self::listed(&ranking);
 +        let leader_is_learned = listed.first().is_some_and(|first| first.user > 0.0);
 +        // What the user registered for this very reading outranks the
@@ -10451,7 +12290,7 @@ index 0000000..c1a2688
 +            }
 +            builder.push(AnnotatedCandidate::new(text, source));
 +        }
-+        for ac in user_exact {
++        for ac in user_exact.into_iter().chain(topic_exact) {
 +            builder.push(ac);
 +        }
 +        // What was learned for the whole reading and the ranking did not
@@ -10500,7 +12339,14 @@ index 0000000..c1a2688
 +        if !conversion::has_kana(reading) {
 +            return None;
 +        }
-+        let revision = self.learning.as_ref().map_or(0, |cache| cache.revision());
++        // One kana with nothing before it is the beginning of a word still
++        // being typed, and a guess at it (な → 名, は → 葉) only flickers.
++        // (Space converts it like any reading.)
++        if reading.chars().count() == 1 && self.left_edge(lctx) == Edge::Closed {
++            return Some(reading.to_string());
++        }
++        let revision = self.learning.as_ref().map_or(0, |cache| cache.revision())
++            ^ recent::revision().rotate_left(32);
 +        if self.live_ranks.revision != revision {
 +            self.live_ranks.revision = revision;
 +            self.live_ranks.texts.clear();
@@ -10532,6 +12378,10 @@ index 0000000..c1a2688
 +    fn is_learnable_word(lattice: &Lattice, node: &Node) -> bool {
 +        match node.origin {
 +            Origin::Kana | Origin::Through => false,
++            // What no dictionary word spells, picked for a stretch of
++            // kana — a symbol or an emoji as much as a made-up spelling
++            // (はーと → ♥): that is the user's word for those kana.
++            Origin::Guess | Origin::Learned => !node.surface.is_empty(),
 +            _ => {
 +                lattice.data.flags(node.lid) & (pos::FUNCTION | pos::SYMBOL | pos::NUMBER) == 0
 +                    && node.surface.chars().any(char::is_alphanumeric)
@@ -10552,6 +12402,7 @@ index 0000000..c1a2688
 +        surface: &str,
 +        before: &str,
 +        displaced: Option<&str>,
++        recut: bool,
 +    ) {
 +        let Some(cache) = &mut self.learning else {
 +            return;
@@ -10559,19 +12410,37 @@ index 0000000..c1a2688
 +        if reading.is_empty() || surface.is_empty() {
 +            return;
 +        }
++        // Kana picked over a verb or an adjective written with kanji
++        // turns that stem down, and is remembered for this form of it
++        // (see `learned_weight` for what each says). Not for the reading
++        // after the word before: it is no spelling to bring back there.
++        if surface == reading
++            && let Some((stem_reading, stem_surface)) =
++                displaced.and_then(|displaced| stem(reading, displaced))
++        {
++            cache.record_stem(&stem_reading, &stem_surface, false);
++            cache.record_chosen(reading, surface);
++            return;
++        }
++        // Kana where the shown sentence had cut the kana into other
++        // words (あんた, shown as アンタナ・に): that the word is there,
++        // not that it is never to be written otherwise.
++        if surface == reading && recut {
++            cache.record_recut(before, reading, surface);
++            return;
++        }
 +        if before == "#" {
 +            cache.record_chosen(&format!("{}{reading}", prefer::NUMBER_MARK), surface);
 +        } else {
 +            cache.record_chosen(reading, surface);
 +            cache.record_after(before, reading, surface);
++            recent::forget(reading);
++            if recut {
++                cache.record_recut(before, reading, surface);
++            }
 +        }
 +        if let Some((stem_reading, stem_surface)) = stem(reading, surface) {
 +            cache.record_stem(&stem_reading, &stem_surface, true);
-+        } else if surface == reading
-+            && let Some((stem_reading, stem_surface)) =
-+                displaced.and_then(|displaced| stem(reading, displaced))
-+        {
-+            cache.record_stem(&stem_reading, &stem_surface, false);
 +        }
 +    }
 +
@@ -10596,6 +12465,7 @@ index 0000000..c1a2688
 +            return false;
 +        };
 +        for (reading, surface) in learned {
++            recent::forget(&reading);
 +            forgotten |= cache.remove_suggestion(&reading, &surface);
 +            forgotten |=
 +                cache.remove_suggestion(&format!("{}{reading}", prefer::NUMBER_MARK), &surface);
@@ -10633,7 +12503,9 @@ index 0000000..c1a2688
 +        before: &str,
 +    ) {
 +        let mut prev = before.to_string();
-+        let mut learned: Vec<(String, String, String, Option<String>)> = Vec::new();
++        // (reading, spelling, the word before, what was shown there,
++        // whether the shown sentence had no word boundary on both sides)
++        let mut learned: Vec<(String, String, String, Option<String>, bool)> = Vec::new();
 +        for node in &chosen.nodes {
 +            let word = Self::is_learnable_word(lattice, node);
 +            let same = shown
@@ -10648,13 +12520,21 @@ index 0000000..c1a2688
 +            // Kana is a choice only where it was picked over another
 +            // spelling of the same stretch; kana that merely stands where
 +            // the words were cut differently says nothing.
-+            let says = !node.is_kana() || displaced.is_some();
++            // The shown sentence had a word across one of this word's
++            // edges: the pick recut the kana.
++            let recut = displaced.is_none()
++                && shown.nodes.iter().any(|n| {
++                    (n.start < node.start && node.start < n.end)
++                        || (n.start < node.end && node.end < n.end)
++                });
++            let says = !node.is_kana() || displaced.is_some() || recut;
 +            if word && !same && says {
 +                learned.push((
 +                    lattice.r[node.start..node.end].iter().collect(),
 +                    node.surface.clone(),
 +                    prev.clone(),
 +                    displaced,
++                    recut,
 +                ));
 +            }
 +            if word || node.origin == Origin::Through {
@@ -10667,8 +12547,8 @@ index 0000000..c1a2688
 +                };
 +            }
 +        }
-+        for (reading, surface, before, displaced) in learned {
-+            self.learn_word(&reading, &surface, &before, displaced.as_deref());
++        for (reading, surface, before, displaced, recut) in learned {
++            self.learn_word(&reading, &surface, &before, displaced.as_deref(), recut);
 +        }
 +    }
 +
@@ -10725,6 +12605,148 @@ index 0000000..c1a2688
 +    /// The candidate is not made of words the lattice knows: the caller
 +    /// remembers it for the reading as a whole.
 +    Whole,
++}
+diff --git a/karukan-im/core/src/core/engine/recent.rs b/karukan-im/core/src/core/engine/recent.rs
+new file mode 100644
+index 0000000..4ad2e12
+--- /dev/null
++++ b/karukan-im/core/src/core/engine/recent.rs
+@@ -0,0 +1,136 @@
++//! The words written a moment ago.
++//!
++//! The learning record holds what the user *picked*. Most text is never
++//! picked: live conversion shows it, and it is committed as it stands.
++//! Those words say something too — what the text is about. Someone who
++//! has just written 機械 and types きかい again means 機械 again more often
++//! than 機会; a name that came up once comes up again.
++//!
++//! So the nouns written in kanji or katakana in what was committed are
++//! kept for a while: the last `KEPT` of them, for every window of the
++//! process (Fcitx5 runs one engine per input field), not on disk. A word
++//! among them counts `rank::RECENT` among the spellings of its kind over
++//! the same stretch — less than any pick, enough where the model cannot
++//! tell (see `rank::user_score`). A pick of another spelling takes the
++//! word out again.
++
++use std::collections::VecDeque;
++use std::sync::Mutex;
++use std::sync::atomic::{AtomicU64, Ordering};
++
++use karukan_engine::lattice::pos;
++
++use super::lattice::{Edge, Origin};
++use super::*;
++
++/// Words kept, and the longest commit looked at (in kana).
++const KEPT: usize = 256;
++const MAX_READING_CHARS: usize = 120;
++/// The shortest reading of a word worth keeping.
++const MIN_WORD_CHARS: usize = 2;
++
++/// The words, oldest first. One store for the process — each test has
++/// its own, so that tests running side by side do not teach each other.
++#[cfg(not(test))]
++static WORDS: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
++#[cfg(test)]
++thread_local! {
++    static WORDS: Mutex<VecDeque<(String, String)>> = const { Mutex::new(VecDeque::new()) };
++}
++static REVISION: AtomicU64 = AtomicU64::new(0);
++
++#[cfg(not(test))]
++fn with_words<T>(f: impl FnOnce(&mut VecDeque<(String, String)>) -> T) -> Option<T> {
++    WORDS.lock().ok().map(|mut words| f(&mut words))
++}
++#[cfg(test)]
++fn with_words<T>(f: impl FnOnce(&mut VecDeque<(String, String)>) -> T) -> Option<T> {
++    WORDS.with(|words| words.lock().ok().map(|mut words| f(&mut words)))
++}
++
++/// Changes whenever the words kept change (for what was computed with
++/// them: see `ranked::LiveRanks`).
++pub(super) fn revision() -> u64 {
++    REVISION.load(Ordering::Relaxed)
++}
++
++/// The words kept: (reading, spelling).
++pub(super) fn words() -> Vec<(String, String)> {
++    with_words(|words| words.iter().cloned().collect()).unwrap_or_default()
++}
++
++fn keep(found: Vec<(String, String)>) {
++    if found.is_empty() {
++        return;
++    }
++    with_words(|words| {
++        for (reading, surface) in found {
++            // The latest spelling of a reading is the one kept.
++            words.retain(|(r, _)| *r != reading);
++            words.push_back((reading, surface));
++            while words.len() > KEPT {
++                words.pop_front();
++            }
++        }
++    });
++    REVISION.fetch_add(1, Ordering::Relaxed);
++}
++
++/// Forget everything (a test's clean start).
++#[cfg(test)]
++pub(super) fn clear() {
++    with_words(|words| words.clear());
++    REVISION.fetch_add(1, Ordering::Relaxed);
++}
++
++/// Forget a reading (another spelling of it was picked).
++pub(super) fn forget(reading: &str) {
++    let had = with_words(|words| {
++        let before = words.len();
++        words.retain(|(r, _)| r != reading);
++        words.len() != before
++    });
++    if had == Some(true) {
++        REVISION.fetch_add(1, Ordering::Relaxed);
++    }
++}
++
++impl InputMethodEngine {
++    /// `text` was committed for `reading`: keep its nouns (see the module
++    /// comment).
++    pub(super) fn remember_recent(&mut self, reading: &str, text: &str) {
++        if self.learning.is_none()
++            || reading == text
++            || reading.chars().count() > MAX_READING_CHARS
++            || !conversion::has_kana(reading)
++            || conversion::is_character_query(reading)
++        {
++            return;
++        }
++        let Some(lattice) = self.lattice_with(reading, false, false) else {
++            return;
++        };
++        let Some(path) = lattice.price(text, Edge::Open, Edge::Open) else {
++            return;
++        };
++        let found: Vec<(String, String)> = path
++            .nodes
++            .iter()
++            .filter(|n| {
++                matches!(n.origin, Origin::Data | Origin::System | Origin::User)
++                    && n.end - n.start >= MIN_WORD_CHARS
++                    && lattice.kind(n) == 0
++                    && lattice.data.flags(n.lid) & (pos::NUMBER | pos::SYMBOL) == 0
++                    && !n.is_kana()
++                    && n.surface.chars().any(char::is_alphanumeric)
++            })
++            .map(|n| {
++                (
++                    lattice.r[n.start..n.end].iter().collect(),
++                    n.surface.clone(),
++                )
++            })
++            .collect();
++        keep(found);
++    }
 +}
 diff --git a/karukan-im/core/src/core/engine/recut.rs b/karukan-im/core/src/core/engine/recut.rs
 new file mode 100644
@@ -11501,9 +13523,52 @@ index 4b3cf24..e4014e1 100644
      engine.process_key(&press('a'));
      let result = engine.process_key(&press('i'));
      assert!(shows_candidates(&result), "{:?}", result.actions);
+diff --git a/karukan-im/core/src/core/engine/tests/chunks.rs b/karukan-im/core/src/core/engine/tests/chunks.rs
+index aba7949..64b9214 100644
+--- a/karukan-im/core/src/core/engine/tests/chunks.rs
++++ b/karukan-im/core/src/core/engine/tests/chunks.rs
+@@ -518,3 +518,38 @@ fn test_append_keeps_leading_chunks_cached() {
+     assert_eq!(readings, vec!["あい", "うえ", "お"]);
+     assert_eq!(engine.chunks[0].converted, "KEEP0");
+ }
++
++#[test]
++fn test_a_chunk_at_the_length_cap_ends_on_a_word_with_the_lattice() {
++    let typed = "kanjigazenzennyomenaikanjigayomenai";
++    let readings = |engine: &InputMethodEngine| -> Vec<String> {
++        engine.chunks.iter().map(|c| c.reading.clone()).collect()
++    };
++    // Without the lattice the cap falls where it falls: after 12 kana.
++    let mut engine = make_chunk_engine(12);
++    engine.live.enabled = true;
++    for ch in typed.chars() {
++        engine.process_key(&press(ch));
++    }
++    assert_eq!(
++        readings(&engine),
++        ["かんじがぜんぜんよめない", "かんじがよめない"]
++    );
++    // With it, the chunk ends after the last phrase that leaves room for
++    // a word to go on into the next chunk: かんじが・ぜんぜん｜よめない….
++    let mut engine = super::lattice::lattice_engine();
++    engine.config.chunk_chars = 12;
++    engine.live.enabled = true;
++    for ch in typed.chars() {
++        engine.process_key(&press(ch));
++    }
++    assert_eq!(
++        readings(&engine),
++        ["かんじがぜんぜん", "よめないかんじがよめない"]
++    );
++    // The cut does not move while more is typed after it.
++    for ch in "kanji".chars() {
++        engine.process_key(&press(ch));
++    }
++    assert_eq!(readings(&engine)[0], "かんじがぜんぜん");
++}
 diff --git a/karukan-im/core/src/core/engine/tests/colloc.rs b/karukan-im/core/src/core/engine/tests/colloc.rs
 new file mode 100644
-index 0000000..df62d56
+index 0000000..46ccc71
 --- /dev/null
 +++ b/karukan-im/core/src/core/engine/tests/colloc.rs
 @@ -0,0 +1,558 @@
@@ -11673,7 +13738,7 @@ index 0000000..df62d56
 +    score(
 +        &mut e,
 +        "ねこをかいた",
-+        &[("猫を買いた", -0.5), ("猫を飼いた", -1.5)],
++        &[("猫を買いた", -1.0), ("猫を飼いた", -1.5)],
 +    );
 +    assert_eq!(
 +        ranked(&mut e, "ねこをかいた", "猫を買いた", Purpose::Live)[0],
@@ -12504,10 +14569,10 @@ index 0000000..9fe46d1
 +}
 diff --git a/karukan-im/core/src/core/engine/tests/lattice.rs b/karukan-im/core/src/core/engine/tests/lattice.rs
 new file mode 100644
-index 0000000..b171306
+index 0000000..9015c57
 --- /dev/null
 +++ b/karukan-im/core/src/core/engine/tests/lattice.rs
-@@ -0,0 +1,385 @@
+@@ -0,0 +1,407 @@
 +//! The word lattice (`engine::lattice`): cheapest sentences, the price of
 +//! a given sentence, phrases, and what the learning record does to it.
 +
@@ -12724,18 +14789,25 @@ index 0000000..b171306
 +}
 +
 +#[test]
-+fn what_the_user_picked_is_found_first_and_marked() {
++fn what_the_user_picked_is_marked_and_the_search_is_left_alone() {
 +    let mut engine = lattice_engine();
 +    engine
 +        .learning
 +        .as_mut()
 +        .unwrap()
 +        .record_chosen("かんじ", "漢字");
-+    assert_eq!(texts(&engine, "かんじがよめない", 1), ["漢字が読めない"]);
++    // The lattice names the sentences it would name for anybody (the
++    // user's spellings are put into them by the ranking) ...
++    assert_eq!(texts(&engine, "かんじがよめない", 1), ["感じが読めない"]);
 +    let lattice = engine.lattice("かんじがよめない").unwrap();
++    // ... and the picked word is marked.
++    let picked = lattice
++        .words_at(0)
++        .iter()
++        .find(|n| n.surface == "漢字")
++        .unwrap();
++    assert_eq!(picked.learned, 1.0);
 +    let best = &lattice.nbest(Edge::Closed, Edge::Closed, 1)[0];
-+    assert_eq!(best.nodes[0].learned, 1.0);
-+    // The reported cost is the real one, not the discounted one.
 +    assert_eq!(
 +        best.cost,
 +        lattice.path_cost(&best.nodes, Edge::Closed, Edge::Closed)
@@ -12747,9 +14819,13 @@ index 0000000..b171306
 +        .unwrap()
 +        .record_chosen("かんじ", "完治");
 +    let lattice = engine.lattice("かんじが").unwrap();
-+    let best = &lattice.nbest(Edge::Closed, Edge::Closed, 1)[0];
-+    assert_eq!(best.text(), "完治が");
-+    assert_eq!(best.nodes[0].origin, Origin::Learned);
++    let taught = lattice
++        .words_at(0)
++        .iter()
++        .find(|n| n.surface == "完治")
++        .unwrap();
++    assert_eq!(taught.origin, Origin::Learned);
++    assert_eq!(taught.learned, 1.0);
 +    // The older pick still counts, a little.
 +    let older = lattice
 +        .words_at(0)
@@ -12787,20 +14863,31 @@ index 0000000..b171306
 +    assert_eq!(weight("過ぎ"), Some(1.0));
 +    assert_eq!(weight("すぎ"), Some(0.0));
 +    assert_eq!(weight("杉"), Some(0.0));
-+    assert_eq!(texts(&engine, "むのうすぎた", 1), ["無能過ぎた"]);
-+    // The kana picked over it: the kanji is turned down in every form.
++    // The kana picked over it once: the kanji is no longer wanted in
++    // every form (the kana is on record for the form it was picked
++    // for) ...
++    let cache = engine.learning.as_mut().unwrap();
++    cache.record_stem("す", "過", false);
++    cache.record_chosen("すぎ", "すぎ");
++    let weight_of = |engine: &InputMethodEngine, reading: &str, surface: &str| {
++        engine
++            .lattice(reading)
++            .unwrap()
++            .words_at(3)
++            .iter()
++            .find(|n| n.surface == surface)
++            .map(|n| n.learned)
++    };
++    assert_eq!(weight_of(&engine, "むのうすぎた", "過ぎ"), Some(0.0));
++    assert_eq!(weight_of(&engine, "むのうすぎた", "すぎ"), Some(1.0));
++    assert_eq!(weight_of(&engine, "むのうすぎる", "過ぎる"), Some(0.0));
++    // ... picked twice, the kanji is turned down in every form.
 +    engine
 +        .learning
 +        .as_mut()
 +        .unwrap()
 +        .record_stem("す", "過", false);
-+    let lattice = engine.lattice("むのうすぎる").unwrap();
-+    let turned_down = lattice
-+        .words_at(3)
-+        .iter()
-+        .find(|n| n.surface == "過ぎる")
-+        .unwrap();
-+    assert_eq!(turned_down.learned, -1.0);
++    assert_eq!(weight_of(&engine, "むのうすぎる", "過ぎる"), Some(-1.0));
 +    assert_eq!(texts(&engine, "むのうすぎる", 1), ["無能すぎる"]);
 +}
 +
@@ -12949,10 +15036,10 @@ index e2b0062..2a728f5 100644
 +    assert_eq!(first.text, "藍");
 +}
 diff --git a/karukan-im/core/src/core/engine/tests/mod.rs b/karukan-im/core/src/core/engine/tests/mod.rs
-index 1d733fd..ec55cb5 100644
+index 1d733fd..eae2975 100644
 --- a/karukan-im/core/src/core/engine/tests/mod.rs
 +++ b/karukan-im/core/src/core/engine/tests/mod.rs
-@@ -10,25 +10,36 @@ mod basic;
+@@ -10,25 +10,38 @@ mod basic;
  mod candidate_window;
  mod candidates;
  mod chunks;
@@ -12970,6 +15057,7 @@ index 1d733fd..ec55cb5 100644
  mod mode_toggle;
 +mod muhenkan;
  mod overload;
++mod own;
  mod passthrough;
  mod pending_romaji;
  mod persona;
@@ -12977,6 +15065,7 @@ index 1d733fd..ec55cb5 100644
  mod predictive;
 +mod prefer;
 +mod rank;
++mod record;
  mod rewriter;
 +mod shared_dicts;
  mod single_kanji;
@@ -12989,7 +15078,7 @@ index 1d733fd..ec55cb5 100644
  
  /// Engine seeded with a learning entry `reading → surface`, no kanji model.
  /// Bypasses `init.rs` (which gates learning on settings + file I/O) and
-@@ -59,12 +70,12 @@ fn seed_model_cache(engine: &mut InputMethodEngine, katakana: &str, lctx: &str,
+@@ -59,12 +72,12 @@ fn seed_model_cache(engine: &mut InputMethodEngine, katakana: &str, lctx: &str,
  }
  
  /// Build a dictionary from inline JSON, hiding the temp-file plumbing.
@@ -13006,10 +15095,10 @@ index 1d733fd..ec55cb5 100644
  fn press(ch: char) -> KeyEvent {
 diff --git a/karukan-im/core/src/core/engine/tests/muhenkan.rs b/karukan-im/core/src/core/engine/tests/muhenkan.rs
 new file mode 100644
-index 0000000..144408d
+index 0000000..16cdf87
 --- /dev/null
 +++ b/karukan-im/core/src/core/engine/tests/muhenkan.rs
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,179 @@
 +//! 無変換: mozc's "SwitchKanaType" (MS-IME keymap).
 +
 +use super::*;
@@ -13058,12 +15147,63 @@ index 0000000..144408d
 +}
 +
 +#[test]
-+fn test_muhenkan_cycles_katakana_half_hiragana() {
++fn test_muhenkan_cycles_hiragana_katakana() {
++    // No word in Latin letters for あい: the two kana take turns.
 +    let mut engine = engine_with_ai();
 +    muhenkan(&mut engine);
 +    assert_eq!(shown(&engine), "アイ");
 +    muhenkan(&mut engine);
-+    assert_eq!(shown(&engine), "ｱｲ");
++    assert_eq!(shown(&engine), "あい");
++    muhenkan(&mut engine);
++    assert_eq!(shown(&engine), "アイ");
++}
++
++#[test]
++fn test_muhenkan_cycles_hiragana_katakana_english_word() {
++    let mut engine = InputMethodEngine::new();
++    engine.converters.kanji = None;
++    engine.dicts.user = Some(dict_from_json(
++        r#"[{"reading":"あい","candidates":[
++            {"surface":"藍","score":1.0},
++            {"surface":"ＡＩ","score":2.0},
++            {"surface":"AI","score":3.0}]}]"#,
++    ));
++    engine.process_key(&press('a'));
++    engine.process_key(&press('i'));
++    muhenkan(&mut engine);
++    assert_eq!(shown(&engine), "アイ");
++    // The dictionaries' word in Latin letters for exactly this reading,
++    // the half-width one first.
++    muhenkan(&mut engine);
++    assert_eq!(shown(&engine), "AI");
++    muhenkan(&mut engine);
++    assert_eq!(shown(&engine), "あい");
++    muhenkan(&mut engine);
++    assert_eq!(shown(&engine), "アイ");
++    // Enter commits what is shown.
++    muhenkan(&mut engine);
++    let result = engine.process_key(&press_key(Keysym::RETURN));
++    assert!(
++        result
++            .actions
++            .iter()
++            .any(|a| matches!(a, EngineAction::Commit(text) if text == "AI"))
++    );
++}
++
++#[test]
++fn test_muhenkan_goes_to_hiragana_from_what_live_conversion_shows() {
++    // Live conversion has put 藍 on the screen: the first press is the
++    // hiragana, the next the katakana.
++    let mut engine = InputMethodEngine::new();
++    engine.converters.kanji = None;
++    engine.dicts.user = Some(dict_from_json(
++        r#"[{"reading":"あい","candidates":[{"surface":"藍","score":1.0}]}]"#,
++    ));
++    engine.process_key(&press('a'));
++    engine.process_key(&press('i'));
++    engine.process_key(&press_key(Keysym::SPACE));
++    assert_eq!(shown(&engine), "藍");
 +    muhenkan(&mut engine);
 +    assert_eq!(shown(&engine), "あい");
 +    muhenkan(&mut engine);
@@ -13154,9 +15294,408 @@ index c30869e..425cac9 100644
      rest_the_model(&mut engine);
      type_keys(&mut engine, "kyou");
      engine.process_key(&press_key(Keysym::SPACE));
+diff --git a/karukan-im/core/src/core/engine/tests/own.rs b/karukan-im/core/src/core/engine/tests/own.rs
+new file mode 100644
+index 0000000..5fed87b
+--- /dev/null
++++ b/karukan-im/core/src/core/engine/tests/own.rs
+@@ -0,0 +1,359 @@
++//! The user's own words and what is done for them: the dictionary they
++//! registered by hand (`Dictionaries::own`), the words they picked, what
++//! a pick is compared with, and the candidates that are no candidates.
++
++use super::*;
++use crate::core::engine::cache::ModelRole;
++use crate::core::engine::conversion::misspells;
++use crate::core::engine::lattice::Edge;
++use crate::core::engine::lattice::test_data::*;
++use crate::core::engine::rank::Purpose;
++
++/// とうじ: 当時 to everybody, 甚爾 to the user's dictionary.
++fn engine(own: bool) -> InputMethodEngine {
++    let words = [
++        ("とうじ", NOUN, 1500, "当時"),
++        ("とうじ", NOUN, 3500, "冬至"),
++        ("の", PARTICLE, 0, "の"),
++        ("こ", NOUN, 2000, "子"),
++    ];
++    let mut e = InputMethodEngine::new();
++    e.config.prediction = false;
++    e.config.alphabet_candidates = false;
++    e.dicts.lattice = Some(tiny(&words));
++    e.learning = Some(karukan_engine::LearningCache::new(Default::default()));
++    let registered =
++        dict_from_json(r#"[{"reading":"とうじ","candidates":[{"surface":"甚爾","score":1.0}]}]"#);
++    e.dicts.user = Some(registered.clone());
++    if own {
++        e.dicts.own = Some(registered);
++    }
++    e
++}
++
++fn score(engine: &mut InputMethodEngine, lctx: &str, reading: &str, scores: &[(&str, f32)]) {
++    for (surface, value) in scores {
++        engine
++            .score_cache
++            .insert(ModelRole::Main, reading, lctx, surface, *value);
++    }
++}
++
++fn ranked(engine: &mut InputMethodEngine, lctx: &str, reading: &str, beam: &str) -> Vec<String> {
++    engine
++        .rank(
++            reading,
++            lctx,
++            &[beam.to_string()],
++            Purpose::Live,
++            ModelRole::Main,
++            true,
++        )
++        .unwrap()
++        .list
++        .into_iter()
++        .map(|r| r.text)
++        .collect()
++}
++
++fn type_keys(engine: &mut InputMethodEngine, romaji: &str) {
++    for ch in romaji.chars() {
++        engine.process_key(&press(ch));
++    }
++}
++
++/// A model that has never read the name: 27 nats behind.
++const SCORES: [(&str, f32); 3] = [("当時", -0.6), ("冬至", -2.0), ("甚爾", -27.3)];
++const IN_A_SENTENCE: [(&str, f32); 3] =
++    [("当時の子", -0.4), ("冬至の子", -3.0), ("甚爾の子", -25.0)];
++
++#[test]
++fn a_word_registered_by_hand_leads_like_a_word_picked() {
++    // In a dictionary that came in a package the word is one of many:
++    // the model's answer leads.
++    let mut e = engine(false);
++    score(&mut e, "", "とうじ", &SCORES);
++    assert_eq!(ranked(&mut e, "", "とうじ", "当時")[0], "当時");
++    // In the user's own it is what they said the reading is — alone and
++    // in a sentence, whatever the model thinks of a name it never read.
++    let mut e = engine(true);
++    score(&mut e, "", "とうじ", &SCORES);
++    assert_eq!(ranked(&mut e, "", "とうじ", "当時")[0], "甚爾");
++    score(&mut e, "", "とうじのこ", &IN_A_SENTENCE);
++    assert_eq!(ranked(&mut e, "", "とうじのこ", "当時の子")[0], "甚爾の子");
++    let lattice = e.lattice("とうじ").unwrap();
++    let own: Vec<&str> = lattice
++        .words_at(0)
++        .iter()
++        .filter(|n| n.own)
++        .map(|n| n.surface.as_str())
++        .collect();
++    assert_eq!(own, ["甚爾"]);
++}
++
++#[test]
++fn a_later_pick_of_another_spelling_comes_before_the_registered_one() {
++    let mut e = engine(true);
++    e.learning.as_mut().unwrap().record_chosen("とうじ", "当時");
++    score(&mut e, "", "とうじ", &SCORES);
++    let list = ranked(&mut e, "", "とうじ", "当時");
++    assert_eq!(list[..2], ["当時", "甚爾"]);
++    // And picked again, the registered one is the latest word.
++    e.learning.as_mut().unwrap().record_chosen("とうじ", "甚爾");
++    assert_eq!(ranked(&mut e, "", "とうじ", "当時")[0], "甚爾");
++}
++
++#[test]
++fn a_rare_word_once_picked_is_spoken_for_against_the_model() {
++    // Not the user's own dictionary, but picked from the list once: no
++    // bonus for a pick makes up for 27 nats, and none has to.
++    let mut e = engine(false);
++    e.learning.as_mut().unwrap().record_chosen("とうじ", "甚爾");
++    score(&mut e, "", "とうじ", &SCORES);
++    assert_eq!(ranked(&mut e, "", "とうじ", "当時")[0], "甚爾");
++    score(&mut e, "", "とうじのこ", &IN_A_SENTENCE);
++    assert_eq!(ranked(&mut e, "", "とうじのこ", "当時の子")[0], "甚爾の子");
++}
++
++#[test]
++fn taking_the_first_candidate_over_what_was_on_screen_is_a_choice() {
++    // Live conversion shows 当時. Space opens the list on the user
++    // dictionary's word for the whole reading; Enter takes it. That used
++    // to teach nothing — "the first candidate, as offered" — and live
++    // conversion went on showing 当時 for ever.
++    let mut e = engine(false);
++    e.live.enabled = true;
++    type_keys(&mut e, "touji");
++    assert_eq!(e.preedit().unwrap().text(), "当時");
++    e.process_key(&press_key(Keysym::SPACE));
++    assert_eq!(e.preedit().unwrap().text(), "甚爾");
++    e.process_key(&press_key(Keysym::RETURN));
++    assert_eq!(e.learning.as_ref().unwrap().chosen("とうじ"), ["甚爾"]);
++    type_keys(&mut e, "touji");
++    assert_eq!(e.preedit().unwrap().text(), "甚爾");
++}
++
++#[test]
++fn nobody_begins_to_write_with_a_particle() {
++    let words = [
++        ("は", PARTICLE, 0, "は"),
++        ("ちじ", NOUN, 2000, "知事"),
++        ("はちじ", NOUN, 3500, "八時"),
++    ];
++    let scores = [("は知事", -0.2), ("八時", -3.5)];
++    let mut e = InputMethodEngine::new();
++    e.dicts.lattice = Some(tiny(&words));
++    score(&mut e, "", "はちじ", &scores);
++    assert_eq!(ranked(&mut e, "", "はちじ", "は知事")[0], "八時");
++    // After a word it is the model's sentence.
++    score(&mut e, "彼", "はちじ", &scores);
++    assert_eq!(ranked(&mut e, "彼", "はちじ", "は知事")[0], "は知事");
++}
++
++#[test]
++fn a_word_in_kana_is_found_inside_a_stretch_cut_otherwise() {
++    // なにがし is a word, and the cheapest way to read those kana as
++    // they stand; 何 is not its twin. なに is in there all the same.
++    let words = [
++        ("なにがし", NOUN, 2500, "なにがし"),
++        ("なに", NOUN, 2100, "なに"),
++        ("なに", NOUN, 1000, "何"),
++        ("が", PARTICLE, 0, "が"),
++        ("し", VERB, 500, "し"),
++    ];
++    let mut e = InputMethodEngine::new();
++    e.dicts.lattice = Some(tiny(&words));
++    score(
++        &mut e,
++        "",
++        "なにがし",
++        &[("なにがし", -0.1), ("何がし", -2.3)],
++    );
++    assert_eq!(ranked(&mut e, "", "なにがし", "なにがし")[0], "何がし");
++}
++
++#[test]
++fn a_twin_inside_a_stretch_of_kana_is_a_noun_before_a_particle() {
++    // かわいそう is not 可愛・そう, however the model likes 可愛.
++    let words = [
++        ("かわいそう", NOUN, 2500, "かわいそう"),
++        ("かわい", NOUN, 2100, "かわい"),
++        ("かわい", NOUN, 400, "可愛"),
++        ("そう", AUX, 0, "そう"),
++    ];
++    let mut e = InputMethodEngine::new();
++    e.dicts.lattice = Some(tiny(&words));
++    score(
++        &mut e,
++        "",
++        "かわいそう",
++        &[("かわいそう", -0.1), ("可愛そう", -2.0)],
++    );
++    assert_eq!(
++        ranked(&mut e, "", "かわいそう", "かわいそう")[0],
++        "かわいそう"
++    );
++}
++
++#[test]
++fn a_registered_word_does_not_take_the_place_of_a_suffix() {
++    // じょう: 乗 to the user's dictionary. After another word the same
++    // kana are likelier the suffix 状 — 矩形状 — and there the registered
++    // word is a dictionary word like any other.
++    let words = [
++        ("くけい", NOUN, 3000, "矩形"),
++        ("じょう", SUFFIX, 1000, "状"),
++        ("じょう", NOUN, 2500, "情"),
++    ];
++    let mut e = InputMethodEngine::new();
++    e.config.alphabet_candidates = false;
++    e.dicts.lattice = Some(tiny(&words));
++    e.learning = Some(karukan_engine::LearningCache::new(Default::default()));
++    let registered =
++        dict_from_json(r#"[{"reading":"じょう","candidates":[{"surface":"乗","score":1.0}]}]"#);
++    e.dicts.user = Some(registered.clone());
++    e.dicts.own = Some(registered);
++    score(&mut e, "", "じょう", &[("情", -0.5), ("乗", -9.0)]);
++    assert_eq!(ranked(&mut e, "", "じょう", "情")[0], "乗");
++    score(
++        &mut e,
++        "",
++        "くけいじょう",
++        &[("矩形状", -0.5), ("矩形乗", -9.0), ("矩形情", -6.0)],
++    );
++    assert_eq!(ranked(&mut e, "", "くけいじょう", "矩形状")[0], "矩形状");
++    // Picked for じょう by itself, it is still not what the suffix is
++    // "also written as" ...
++    e.learning.as_mut().unwrap().record_chosen("じょう", "乗");
++    assert_eq!(ranked(&mut e, "", "くけいじょう", "矩形状")[0], "矩形状");
++    // ... picked right there, after 矩形, it is the user's word there.
++    e.learning
++        .as_mut()
++        .unwrap()
++        .record_after("矩形", "じょう", "乗");
++    assert_eq!(ranked(&mut e, "", "くけいじょう", "矩形状")[0], "矩形乗");
++}
++
++#[test]
++fn compounds_are_taken_apart_into_phrases() {
++    // は + いらん and もっと + じかん as the lattice data has them: one
++    // entry each, beginning as one kind of word and ending as another.
++    let words = [
++        ("それ", NOUN, NOUN, 500, "それ"),
++        ("は", PARTICLE, PARTICLE, 0, "は"),
++        ("いらん", VERB, VERB, 1300, "いらん"),
++        ("はいらん", PARTICLE, VERB, 900, "はいらん"),
++        ("もっと", ADVERB, ADVERB, 800, "もっと"),
++        ("じかん", NOUN, NOUN, 1500, "時間"),
++        ("もっとじかん", ADVERB, NOUN, 1800, "もっと時間"),
++        ("でじもん", PARTICLE, NOUN, 1900, "デジモン"),
++        ("で", PARTICLE, PARTICLE, 0, "で"),
++    ];
++    let mut e = InputMethodEngine::new();
++    e.dicts.lattice = Some(tiny_of(&words));
++    let phrases = |reading: &str, text: &str| -> Vec<String> {
++        let lattice = e.lattice(reading).unwrap();
++        let path = lattice.price(text, Edge::Closed, Edge::Closed).unwrap();
++        lattice
++            .phrases(&lattice.apart(&path))
++            .into_iter()
++            .map(|p| p.text)
++            .collect()
++    };
++    // The entry is what the sentence is priced with ...
++    let lattice = e.lattice("それはいらん").unwrap();
++    let path = lattice
++        .price("それはいらん", Edge::Closed, Edge::Closed)
++        .unwrap();
++    assert_eq!(path.nodes.len(), 2);
++    // ... and the words in it are what the phrases are.
++    assert_eq!(
++        phrases("それはいらん", "それはいらん"),
++        ["それは", "いらん"]
++    );
++    assert_eq!(phrases("もっとじかん", "もっと時間"), ["もっと", "時間"]);
++    // A word that only looks like a particle and a word stays whole.
++    assert_eq!(phrases("でじもん", "デジモン"), ["デジモン"]);
++}
++
++#[test]
++fn a_word_cut_in_two_is_not_listed() {
++    // い・欄: each a word, together nothing — and after an odd context
++    // not far enough behind to drop out by itself.
++    let words = [
++        ("いらん", NOUN, 2800, "イラン"),
++        ("いらん", NOUN, 6500, "伊蘭"),
++        ("い", NOUN, 3000, "胃"),
++        ("らん", NOUN, 3000, "欄"),
++        ("が", PARTICLE, 0, "が"),
++    ];
++    let mut e = InputMethodEngine::new();
++    e.dicts.lattice = Some(tiny(&words));
++    score(
++        &mut e,
++        "",
++        "いらん",
++        &[("イラン", -3.0), ("伊蘭", -5.0), ("胃欄", -6.0)],
++    );
++    let ranking = e
++        .rank(
++            "いらん",
++            "",
++            &["イラン".to_string()],
++            Purpose::Space,
++            ModelRole::Main,
++            true,
++        )
++        .unwrap();
++    let all: Vec<&str> = ranking.list.iter().map(|r| r.text.as_str()).collect();
++    assert!(all.contains(&"胃欄"), "{all:?}");
++    let listed: Vec<&str> = InputMethodEngine::listed(&ranking)
++        .into_iter()
++        .map(|r| r.text.as_str())
++        .collect();
++    assert_eq!(listed, ["イラン", "伊蘭"]);
++    // A word of one kana before a particle is a word: 胃が.
++    score(&mut e, "", "いが", &[("胃が", -0.5)]);
++    assert_eq!(ranked(&mut e, "", "いが", "胃が")[0], "胃が");
++}
++
++#[test]
++fn kana_that_do_not_spell_the_reading_are_no_candidate() {
++    for junk in ["な〜ん", "なァに", "なアに", "何あに", "何ァん"] {
++        assert!(misspells("なに", junk), "{junk}");
++    }
++    for word in ["何", "なに", "ナニ", "名に"] {
++        assert!(!misspells("なに", word), "{word}");
++    }
++    // The reading with decoration is not what was typed either.
++    assert!(misspells("ともだち", "トモダチ☆★"));
++    assert!(misspells("ありがとう", "ありがとう…"));
++    assert!(!misspells(
++        "れおなるどだゔぃんち",
++        "レオナルド・ダ・ヴィンチ"
++    ));
++    assert!(!misspells("たべる", "食べる"));
++    assert!(!misspells("いらんと", "イラン都"));
++    assert!(!misspells("さんかげつ", "三ヶ月"));
++    assert!(!misspells("こーひー", "コーヒー"));
++    // A reading that is not kana is not for this rule.
++    assert!(!misspells("ai", "アイ"));
++
++    // The system dictionary's entry is not offered; the user's own is.
++    let mut e = InputMethodEngine::new();
++    e.config.prediction = false;
++    e.dicts.system = Some(dict_from_json(
++        r#"[{"reading":"なに","candidates":[
++            {"surface":"何","score":1.0},{"surface":"な〜ん","score":2.0}]}]"#,
++    ));
++    e.dicts.user = Some(dict_from_json(
++        r#"[{"reading":"なに","candidates":[{"surface":"なァに","score":1.0}]}]"#,
++    ));
++    let found: Vec<String> = e
++        .search_dictionaries("なに", "", usize::MAX, usize::MAX, 1, None)
++        .exact
++        .into_iter()
++        .map(|c| c.text)
++        .collect();
++    assert_eq!(found, ["なァに", "何"]);
++}
+diff --git a/karukan-im/core/src/core/engine/tests/persona.rs b/karukan-im/core/src/core/engine/tests/persona.rs
+index f2ef789..e95fecf 100644
+--- a/karukan-im/core/src/core/engine/tests/persona.rs
++++ b/karukan-im/core/src/core/engine/tests/persona.rs
+@@ -91,17 +91,21 @@ fn test_aux_indicator_shows_persona_only_in_verbose_mode() {
+ }
+ 
+ #[test]
+-fn test_verbose_toggle_reveals_persona_in_place() {
+-    // Ctrl+Shift+V re-renders the aux line on the spot, so the persona
+-    // appears and disappears with the toggle mid-composition.
++fn test_ctrl_shift_v_is_not_the_engines() {
++    // Ctrl+Shift+V is the terminal's paste. It used to turn the aux
++    // line's details on and off; now it is left to the application —
++    // with nothing typed, and with a composition open, which stays as
++    // it is.
+     let mut engine = persona_engine("太郎");
+-    engine.process_key(&press('a'));
+     let result = engine.process_key(&press_ctrl_shift(Keysym('V' as u32)));
+-    let aux = last_aux_text(&result).expect("aux text action");
+-    assert!(aux.contains("[あ]P:太郎"), "aux was: {aux}");
++    assert!(!result.consumed);
++    assert!(result.actions.is_empty());
++    engine.process_key(&press('a'));
+     let result = engine.process_key(&press_ctrl_shift(Keysym('V' as u32)));
+-    let aux = last_aux_text(&result).expect("aux text action");
+-    assert!(!aux.contains("P:"), "aux was: {aux}");
++    assert!(!result.consumed);
++    assert!(result.actions.is_empty());
++    assert!(!engine.config.verbose);
++    assert_eq!(engine.preedit().unwrap().text(), "あ");
+ }
+ 
+ #[test]
 diff --git a/karukan-im/core/src/core/engine/tests/phrase.rs b/karukan-im/core/src/core/engine/tests/phrase.rs
 new file mode 100644
-index 0000000..7fde6a5
+index 0000000..74c4f93
 --- /dev/null
 +++ b/karukan-im/core/src/core/engine/tests/phrase.rs
 @@ -0,0 +1,314 @@
@@ -13434,8 +15973,8 @@ index 0000000..7fde6a5
 +    assert_eq!(shown(&e), "[かんじが]読めない");
 +    key(&mut e, Keysym::MUHENKAN);
 +    assert_eq!(shown(&e), "[カンジガ]読めない");
-+    key(&mut e, Keysym::MUHENKAN);
-+    assert_eq!(shown(&e), "[ｶﾝｼﾞｶﾞ]読めない");
++    // No dictionary has a word in Latin letters for かんじが: back to
++    // the hiragana.
 +    key(&mut e, Keysym::MUHENKAN);
 +    assert_eq!(shown(&e), "[かんじが]読めない");
 +}
@@ -15026,10 +17565,10 @@ index 0000000..61c1c86
 +}
 diff --git a/karukan-im/core/src/core/engine/tests/rank.rs b/karukan-im/core/src/core/engine/tests/rank.rs
 new file mode 100644
-index 0000000..5808bb7
+index 0000000..e8fa1b1
 --- /dev/null
 +++ b/karukan-im/core/src/core/engine/tests/rank.rs
-@@ -0,0 +1,670 @@
+@@ -0,0 +1,675 @@
 +//! Ranking with the model, the lattice and the learning record together
 +//! (`engine::rank`), and what Space and live conversion make of it
 +//! (`engine::ranked`). The model is stood in for by its two caches.
@@ -15460,7 +17999,7 @@ index 0000000..5808bb7
 +    assert_eq!(ranked(&mut e, "かい", "", &[])[0], "書い");
 +    assert_eq!(ranked(&mut e, "かい", "3", &[])[0], "回");
 +    // What was picked after a number is remembered for every number.
-+    e.learn_word("かい", "階", "#", None);
++    e.learn_word("かい", "階", "#", None, false);
 +    assert_eq!(chosen(&e, "〈数〉かい"), ["階"]);
 +    assert!(chosen(&e, "かい").is_empty());
 +    assert_eq!(ranked(&mut e, "かい", "12", &[])[0], "階");
@@ -15545,7 +18084,7 @@ index 0000000..5808bb7
 +}
 +
 +#[test]
-+fn a_verb_picked_in_one_form_is_learned_for_all_and_kana_picked_over_it_too() {
++fn a_verb_picked_in_one_form_is_learned_for_all_and_kana_picked_over_it_for_its_form() {
 +    let mut e = lattice_engine();
 +    let list = space(&mut e, "munousugiru");
 +    assert_eq!(list[0], "無能すぎる");
@@ -15557,7 +18096,8 @@ index 0000000..5808bb7
 +    assert_eq!(e.learning.as_ref().unwrap().stem("す", "過"), Some(true));
 +    // Another form of the verb.
 +    assert_eq!(space(&mut e, "munousugita")[0], "無能過ぎた");
-+    // The kana picked over it: turned down in every form.
++    // The kana picked over it in this form: the kana here, and the
++    // form that was picked in kanji stays as picked.
 +    e.process_key(&press_key(Keysym::ESCAPE));
 +    e.process_key(&press_key(Keysym::ESCAPE));
 +    e.reset();
@@ -15568,7 +18108,11 @@ index 0000000..5808bb7
 +    }
 +    e.process_key(&press_key(Keysym::RETURN));
 +    assert_eq!(e.learning.as_ref().unwrap().stem("す", "過"), Some(false));
-+    assert_eq!(space(&mut e, "munousugiru")[0], "無能すぎる");
++    assert_eq!(space(&mut e, "munousugita")[0], "無能すぎた");
++    e.process_key(&press_key(Keysym::ESCAPE));
++    e.process_key(&press_key(Keysym::ESCAPE));
++    e.reset();
++    assert_eq!(space(&mut e, "munousugiru")[0], "無能過ぎる");
 +}
 +
 +#[test]
@@ -15700,6 +18244,344 @@ index 0000000..5808bb7
 +    assert_eq!(list[0], "漢字のに");
 +    assert!(list.contains(&"感じのに".to_string()));
 +}
+diff --git a/karukan-im/core/src/core/engine/tests/record.rs b/karukan-im/core/src/core/engine/tests/record.rs
+new file mode 100644
+index 0000000..5da6fbb
+--- /dev/null
++++ b/karukan-im/core/src/core/engine/tests/record.rs
+@@ -0,0 +1,332 @@
++//! What the learning record may and may not do (revision 13): a pick
++//! says how a word is written, not that the word is wherever its kana
++//! turn up; a symbol can be a word; the words of what the user writes
++//! about; the words written a moment ago; a pick against another cut of
++//! the kana.
++
++use super::*;
++use crate::core::engine::cache::ModelRole;
++use crate::core::engine::lattice::test_data::*;
++use crate::core::engine::rank::Purpose;
++
++fn engine(words: &[(&str, u16, i16, &str)]) -> InputMethodEngine {
++    let mut e = InputMethodEngine::new();
++    e.config.prediction = false;
++    e.config.alphabet_candidates = false;
++    e.dicts.lattice = Some(tiny(words));
++    e.learning = Some(karukan_engine::LearningCache::new(Default::default()));
++    e
++}
++
++fn score(engine: &mut InputMethodEngine, lctx: &str, reading: &str, scores: &[(&str, f32)]) {
++    for (surface, value) in scores {
++        engine
++            .score_cache
++            .insert(ModelRole::Main, reading, lctx, surface, *value);
++    }
++}
++
++fn ranked(
++    engine: &mut InputMethodEngine,
++    lctx: &str,
++    reading: &str,
++    beam: &str,
++    purpose: Purpose,
++) -> Vec<String> {
++    engine
++        .rank(
++            reading,
++            lctx,
++            &[beam.to_string()],
++            purpose,
++            ModelRole::Main,
++            true,
++        )
++        .unwrap()
++        .list
++        .into_iter()
++        .map(|r| r.text)
++        .collect()
++}
++
++fn live(engine: &mut InputMethodEngine, reading: &str, beam: &str) -> String {
++    ranked(engine, "", reading, beam, Purpose::Live)[0].clone()
++}
++
++const CHIRYOU: [(&str, u16, i16, &str); 7] = [
++    ("ちりょう", NOUN, 1500, "治療"),
++    ("ち", NOUN, 3000, "血"),
++    ("りょう", NOUN, 2500, "量"),
++    ("りょう", NOUN, 2000, "両"),
++    ("りょう", NOUN, 3000, "寮"),
++    ("し", VERB, 500, "し"),
++    ("て", PARTICLE, 0, "て"),
++];
++
++#[test]
++fn a_pick_does_not_cut_a_word_in_two() {
++    // 量 was picked for りょう three times, 血 for ち once. ちりょうして is
++    // still 治療して: the picks say how りょう and ち are written where
++    // they are words, and here they are not.
++    let mut e = engine(&CHIRYOU);
++    for _ in 0..3 {
++        e.learning.as_mut().unwrap().record_chosen("りょう", "量");
++    }
++    e.learning.as_mut().unwrap().record_chosen("ち", "血");
++    score(
++        &mut e,
++        "",
++        "ちりょうして",
++        &[
++            ("治療して", -0.1),
++            ("血量して", -20.5),
++            ("血両して", -21.0),
++            ("ち量して", -15.9),
++        ],
++    );
++    assert_eq!(live(&mut e, "ちりょうして", "治療して"), "治療して");
++    // Where りょう is the word, the pick is the spelling.
++    score(
++        &mut e,
++        "",
++        "りょう",
++        &[("両", -0.3), ("量", -2.0), ("寮", -2.5)],
++    );
++    assert_eq!(live(&mut e, "りょう", "両"), "量");
++}
++
++#[test]
++fn the_lattice_is_not_searched_for_sentences_made_of_picks() {
++    // With every piece of the reading picked once, the cheapest
++    // sentences the lattice names are still the ones made of the words
++    // the reading is.
++    let mut e = engine(&CHIRYOU);
++    e.learning.as_mut().unwrap().record_chosen("りょう", "量");
++    e.learning.as_mut().unwrap().record_chosen("ち", "血");
++    let lattice = e.lattice("ちりょうして").unwrap();
++    let first = &lattice.nbest(
++        crate::core::engine::lattice::Edge::Closed,
++        crate::core::engine::lattice::Edge::Closed,
++        1,
++    )[0];
++    assert_eq!(first.text(), "治療して");
++}
++
++#[test]
++fn a_noun_picked_for_a_reading_is_not_how_its_particle_is_written() {
++    // 手 was picked for て. して is not し手.
++    let words = [
++        ("し", VERB, 500, "し"),
++        ("て", PARTICLE, 0, "て"),
++        ("て", NOUN, 2000, "手"),
++        ("みぎ", NOUN, 2000, "右"),
++        ("の", PARTICLE, 0, "の"),
++    ];
++    let mut e = engine(&words);
++    e.learning.as_mut().unwrap().record_chosen("て", "手");
++    score(&mut e, "", "して", &[("して", -0.1), ("し手", -6.0)]);
++    assert_eq!(live(&mut e, "して", "して"), "して");
++    // Picked right after 右の once, it is what stands there.
++    score(
++        &mut e,
++        "",
++        "みぎのて",
++        &[("右のて", -1.0), ("右の手", -4.5)],
++    );
++    assert_eq!(live(&mut e, "みぎのて", "右のて"), "右のて");
++    e.learning.as_mut().unwrap().record_after("右", "て", "手");
++    assert_eq!(live(&mut e, "みぎのて", "右のて"), "右の手");
++}
++
++#[test]
++fn the_latest_pick_leads_an_older_one_whatever_the_model_knows_of_them() {
++    // ｼﾞｮｳｺﾞ was picked, and then the kana. The kana is the latest word
++    // on じょうご, though the model has more to say for the other.
++    let words = [
++        ("じょうご", NOUN, 4500, "上戸"),
++        ("じょうご", NOUN, 4700, "じょうご"),
++    ];
++    let mut e = engine(&words);
++    e.learning
++        .as_mut()
++        .unwrap()
++        .record_chosen("じょうご", "ｼﾞｮｳｺﾞ");
++    e.learning
++        .as_mut()
++        .unwrap()
++        .record_chosen("じょうご", "じょうご");
++    score(
++        &mut e,
++        "",
++        "じょうご",
++        &[("上戸", -0.8), ("じょうご", -2.6), ("ｼﾞｮｳｺﾞ", -9.0)],
++    );
++    assert_eq!(live(&mut e, "じょうご", "上戸"), "じょうご");
++}
++
++#[test]
++fn a_symbol_picked_for_a_reading_is_a_word() {
++    // ♥ for はーと, picked from the list: remembered, and shown the next
++    // time — alone and in a sentence.
++    let words = [
++        ("はーと", NOUN, 2500, "ハート"),
++        ("だいすき", NOUN, 2000, "大好き"),
++    ];
++    let mut e = engine(&words);
++    let lattice = e.lattice("はーと").unwrap();
++    let edge = crate::core::engine::lattice::Edge::Closed;
++    let shown = lattice.price("ハート", edge, edge).unwrap();
++    let chosen = lattice.price("♥", edge, edge).unwrap();
++    e.learn_difference(&lattice, &shown, &chosen, "");
++    assert_eq!(e.learning.as_ref().unwrap().chosen("はーと"), ["♥"]);
++    score(&mut e, "", "はーと", &[("ハート", -0.1), ("♥", -7.0)]);
++    assert_eq!(live(&mut e, "はーと", "ハート"), "♥");
++    score(
++        &mut e,
++        "",
++        "だいすきはーと",
++        &[("大好きハート", -0.1), ("大好き♥", -9.0)],
++    );
++    assert_eq!(live(&mut e, "だいすきはーと", "大好きハート"), "大好き♥");
++}
++
++#[test]
++fn a_word_of_what_the_user_writes_about_is_an_everyday_word() {
++    // 漏瑚 (a name of a story) leads the rare 上戸; 由基 does not lead 雪.
++    let words = [("じょうご", NOUN, 6500, "上戸"), ("ゆき", NOUN, 2500, "雪")];
++    let mut e = engine(&words);
++    let topic = dict_from_json(
++        r#"[{"reading":"じょうご","candidates":[{"surface":"漏瑚","score":1.0}]},
++            {"reading":"ゆき","candidates":[{"surface":"由基","score":1.0}]}]"#,
++    );
++    e.dicts.user = Some(topic.clone());
++    // In any user dictionary the model's answer leads ...
++    score(&mut e, "", "じょうご", &[("上戸", -0.8), ("漏瑚", -15.0)]);
++    assert_eq!(live(&mut e, "じょうご", "上戸"), "上戸");
++    // ... in the dictionary of what they write about, the name does,
++    // where the other word is a rare one.
++    e.dicts.topic = Some(topic);
++    assert_eq!(live(&mut e, "じょうご", "上戸"), "漏瑚");
++    score(&mut e, "", "ゆき", &[("雪", -0.3), ("由基", -15.0)]);
++    let list = ranked(&mut e, "", "ゆき", "雪", Purpose::Space);
++    assert_eq!(list[0], "雪");
++    assert!(list.contains(&"由基".to_string()), "{list:?}");
++}
++
++#[test]
++fn a_noun_written_a_moment_ago_is_the_one_meant_again() {
++    let words = [
++        ("こうえん", NOUN, 2000, "公園"),
++        ("こうえん", NOUN, 2600, "講演"),
++        ("を", PARTICLE, 0, "を"),
++        ("きく", VERB, 1500, "聴く"),
++    ];
++    let mut e = engine(&words);
++    score(&mut e, "", "こうえん", &[("公園", -0.4), ("講演", -1.6)]);
++    assert_eq!(live(&mut e, "こうえん", "公園"), "公園");
++    // 講演を聴く was committed as live conversion showed it.
++    e.remember_recent("こうえんをきく", "講演を聴く");
++    assert_eq!(live(&mut e, "こうえん", "公園"), "講演");
++    // A pick says more.
++    e.learn_word("こうえん", "公園", "", None, false);
++    assert_eq!(live(&mut e, "こうえん", "公園"), "公園");
++}
++
++#[test]
++fn a_pick_against_another_cut_is_remembered_for_that_place() {
++    // おまえなにしに: the model and the lattice read お前・な・西・に. The
++    // user picked お前・何・し・に; after お前, なに is 何 from then on.
++    let words = [
++        ("おまえ", NOUN, 2000, "お前"),
++        ("な", AUX, 0, "な"),
++        ("にし", NOUN, 2200, "西"),
++        ("に", PARTICLE, 0, "に"),
++        ("なに", NOUN, 1100, "何"),
++        ("し", VERB, 500, "し"),
++    ];
++    let mut e = engine(&words);
++    let scores = [("お前な西に", -1.0), ("お前何しに", -4.5)];
++    score(&mut e, "", "おまえなにしに", &scores);
++    assert_eq!(live(&mut e, "おまえなにしに", "お前な西に"), "お前な西に");
++    let lattice = e.lattice("おまえなにしに").unwrap();
++    let edge = crate::core::engine::lattice::Edge::Closed;
++    let shown = lattice.price("お前な西に", edge, edge).unwrap();
++    let chosen = lattice.price("お前何しに", edge, edge).unwrap();
++    e.learn_difference(&lattice, &shown, &chosen, "");
++    assert_eq!(
++        e.learning
++            .as_ref()
++            .unwrap()
++            .recut("お前", "なに")
++            .as_deref(),
++        Some("何")
++    );
++    assert_eq!(live(&mut e, "おまえなにしに", "お前な西に"), "お前何しに");
++}
++
++#[test]
++fn kana_picked_over_a_verb_once_is_one_more_spelling_and_twice_a_habit() {
++    let words = [
++        ("いっ", VERB, 1500, "行っ"),
++        ("いっ", VERB, 1800, "いっ"),
++        ("いく", VERB, 1500, "行く"),
++        ("いく", VERB, 1800, "いく"),
++    ];
++    let mut e = engine(&words);
++    let weight = |e: &InputMethodEngine, reading: &str, surface: &str| {
++        e.lattice(reading)
++            .unwrap()
++            .words_at(0)
++            .iter()
++            .find(|n| n.surface == surface)
++            .map(|n| n.learned)
++    };
++    // いっ picked over 行っ once: the kana is a way they write いっ; 行っ
++    // and 行く are not turned down.
++    e.learn_word("いっ", "いっ", "", Some("行っ"), false);
++    assert_eq!(e.learning.as_ref().unwrap().stem("い", "行"), Some(false));
++    assert_eq!(weight(&e, "いっ", "いっ"), Some(1.0));
++    assert_eq!(weight(&e, "いっ", "行っ"), Some(0.0));
++    assert_eq!(weight(&e, "いく", "行く"), Some(0.0));
++    // Twice: that is how they write the verb.
++    e.learn_word("いっ", "いっ", "", Some("行っ"), false);
++    assert_eq!(weight(&e, "いっ", "行っ"), Some(-1.0));
++    assert_eq!(weight(&e, "いく", "行く"), Some(-1.0));
++}
++
++#[test]
++fn kana_picked_over_a_verb_is_not_kana_wanted_for_a_noun() {
++    // かれ picked over 枯れ turns the verb's stem down. かれ, the pronoun,
++    // is not "wanted in kana" for that.
++    let words = [
++        ("かれ", VERB, 2500, "枯れ"),
++        ("かれ", VERB, 2600, "かれ"),
++        ("かれ", NOUN, 1200, "彼"),
++        ("かれ", NOUN, 2900, "かれ"),
++    ];
++    let mut e = engine(&words);
++    e.learn_word("かれ", "かれ", "", Some("枯れ"), false);
++    assert_eq!(e.learning.as_ref().unwrap().stem("か", "枯"), Some(false));
++    let lattice = e.lattice("かれ").unwrap();
++    let kind = |n: &&crate::core::engine::lattice::Node| lattice.kind(n);
++    let kana: Vec<(u8, f32)> = lattice
++        .words_at(0)
++        .iter()
++        .filter(|n| n.surface == "かれ")
++        .map(|n| (kind(&n), n.learned))
++        .collect();
++    assert!(
++        kana.contains(&(5, 1.0)),
++        "the verb's kana is wanted: {kana:?}"
++    );
++    assert!(kana.contains(&(0, 0.0)), "the noun's is not: {kana:?}");
++}
++
++#[test]
++fn one_kana_alone_is_left_as_typed_while_typing() {
++    let mut e = engine(&[("な", NOUN, 4300, "名"), ("な", PARTICLE, 100, "な")]);
++    score(&mut e, "", "な", &[("な", -0.6), ("名", -1.2)]);
++    assert_eq!(e.live_ranked("な", "", "名").as_deref(), Some("な"));
++    // (Space converts it.)
++    assert!(ranked(&mut e, "", "な", "名", Purpose::Space).contains(&"名".to_string()));
++}
 diff --git a/karukan-im/core/src/core/engine/tests/rewriter.rs b/karukan-im/core/src/core/engine/tests/rewriter.rs
 index c63cd13..8ba85d0 100644
 --- a/karukan-im/core/src/core/engine/tests/rewriter.rs
@@ -15804,7 +18686,7 @@ index 0000000..bd64610
 +    assert!(fresh.exact_match_search("うえ").is_some());
 +}
 diff --git a/karukan-im/core/src/core/engine/tests/source_filter.rs b/karukan-im/core/src/core/engine/tests/source_filter.rs
-index a9ba927..f50a914 100644
+index a9ba927..a0cb975 100644
 --- a/karukan-im/core/src/core/engine/tests/source_filter.rs
 +++ b/karukan-im/core/src/core/engine/tests/source_filter.rs
 @@ -279,12 +279,12 @@ fn test_dictionary_view_prefix_matches_from_one_char() {
@@ -15884,6 +18766,33 @@ index a9ba927..f50a914 100644
  
      engine.process_key(&press('a'));
      engine.process_key(&press('i'));
+@@ -1138,10 +1138,10 @@ fn test_conversion_aux_counter_uses_the_beam_budget() {
+ }
+ 
+ #[test]
+-fn test_verbose_toggle_keeps_what_conversion_needs() {
+-    // Ctrl+Shift+V only adds or removes the debug details. What the user
++fn test_verbose_keeps_what_conversion_needs() {
++    // `[display] verbose` only adds the debug details. What the user
+     // needs to convert — the state, the reading, the candidate's source —
+-    // stays either way.
++    // is there either way.
+     let mut engine = engine_with_learned("あい", "愛");
+     engine.process_key(&press('a'));
+     engine.process_key(&press('i'));
+@@ -1151,9 +1151,9 @@ fn test_verbose_toggle_keeps_what_conversion_needs() {
+     assert!(quiet.contains("📝"), "candidate source: {quiet}");
+     assert!(!quiet.contains("推論"), "timing is a detail: {quiet}");
+ 
+-    // The toggle re-renders the line being looked at, so the details show
+-    // now rather than on the next keystroke.
+-    let loud = last_aux_text(&engine.process_key(&press_ctrl_shift(Keysym::KEY_V))).expect("aux");
++    engine.process_key(&press_key(Keysym::ESCAPE));
++    engine.config.verbose = true;
++    let loud = last_aux_text(&engine.process_key(&press_key(Keysym::SPACE))).expect("aux");
+     assert!(loud.contains("[変換]"), "state: {loud}");
+     assert!(loud.contains("あい"), "reading: {loud}");
+     assert!(loud.contains("📝"), "candidate source: {loud}");
 @@ -1187,12 +1187,12 @@ fn test_filtered_view_aux_shows_what_is_being_typed() {
      // selected candidate's own reading, which for a predictive entry runs
      // past what was typed and left no sign of the actual input.
@@ -16072,10 +18981,15 @@ index 0000000..57e5588
 +    assert_eq!(out, ["円タク".to_string()]);
 +}
 diff --git a/karukan-im/core/src/core/engine/types.rs b/karukan-im/core/src/core/engine/types.rs
-index 69eef2a..5c7b5fd 100644
+index 69eef2a..646bb3a 100644
 --- a/karukan-im/core/src/core/engine/types.rs
 +++ b/karukan-im/core/src/core/engine/types.rs
-@@ -113,6 +113,24 @@ pub struct EngineConfig {
+@@ -109,10 +109,28 @@ pub struct EngineConfig {
+     pub timeout_ms: u64,
+     /// Conversion strategy mode (adaptive, light, main)
+     pub strategy: StrategyMode,
+-    /// Show the detailed aux line (Ctrl+Shift+V toggles it).
++    /// Show the detailed aux line.
      pub verbose: bool,
      /// Whether live conversion is enabled at engine startup
      pub live_conversion: bool,
@@ -16132,7 +19046,7 @@ index 69eef2a..5c7b5fd 100644
              candidate_window: CandidateWindow::default(),
              symbol: SymbolStyle::default(),
              width: WidthRules::default(),
-@@ -318,16 +354,35 @@ impl LiveConversion {
+@@ -318,16 +354,43 @@ impl LiveConversion {
      }
  }
  
@@ -16160,6 +19074,14 @@ index 69eef2a..5c7b5fd 100644
      pub system: Option<std::sync::Arc<Dictionary>>,
      /// User dictionary (merged from user_dict_paths)
      pub user: Option<std::sync::Arc<Dictionary>>,
++    /// The part of the user dictionaries that is the user's own: the
++    /// words they registered by hand (`[conversion] own_dictionary`).
++    /// They are in `user` as well.
++    pub own: Option<std::sync::Arc<Dictionary>>,
++    /// The part of the user dictionaries that holds the words of what
++    /// the user writes about (`[conversion] topic_dictionary`). They are
++    /// in `user` as well.
++    pub topic: Option<std::sync::Arc<Dictionary>>,
 +    /// Word lattice data (`lattice.bin`): words with parts of speech and
 +    /// connection costs. Without it the engine converts as it did before
 +    /// there was one (see `lattice`).
@@ -16324,6 +19246,19 @@ index 850f074..a3e3d9d 100644
  /// Check if there's a commit pending
  #[unsafe(no_mangle)]
  pub extern "C" fn karukan_engine_has_commit(engine: *const KarukanEngine) -> c_int {
+diff --git a/karukan-im/fcitx5/src/ffi/tests.rs b/karukan-im/fcitx5/src/ffi/tests.rs
+index ef2ee9d..7077712 100644
+--- a/karukan-im/fcitx5/src/ffi/tests.rs
++++ b/karukan-im/fcitx5/src/ffi/tests.rs
+@@ -36,7 +36,7 @@ impl TestEngine {
+         let ptr = karukan_engine_new();
+         assert!(!ptr.is_null());
+         // The context tests read the aux line, which only carries the
+-        // debug details in verbose mode (Ctrl+Shift+V).
++        // debug details in verbose mode.
+         karukan_engine_process_key(ptr, XKB_KEY_V, MOD_CTRL_SHIFT, 0);
+         Self(ptr)
+     }
 -- 
 2.43.0
 
@@ -16412,8 +19347,8 @@ b2sums=('SKIP'
 _tested=bc3247c0549a07804a2961d44f6d75b55c416757
 
 # Revision of the karukan-kz patch itself; it ends the package version
-# (…kz11), so `pacman -Q karukan-kz-git` tells which patch is installed.
-_kzrev=11
+# (…kz13), so `pacman -Q karukan-kz-git` tells which patch is installed.
+_kzrev=13
 
 # Upstream layout, relative to the repository root
 _crate="karukan-im/fcitx5"
@@ -16477,6 +19412,8 @@ check() {
         core::engine::tests::rank \
         core::engine::tests::phrase \
         core::engine::tests::colloc \
+        core::engine::tests::own \
+        core::engine::tests::record \
         config::settings::tests::test_exact_only_defaults_and_override \
         core::engine::tests::learning::exact_learning_still_comes_first \
         core::engine::tests::learning::ctrl_delete_removes_prefix_matched_entry_by_full_reading \
