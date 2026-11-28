@@ -18,7 +18,7 @@ candidate_window = "conversion"
 
 [learning]
 # 学習を有効にするか (~/.local/share/karukan-im/learning.tsvに保存される)
-enabled = true
+enabled = false
 # 覚える数の上限 最大100000上限
 max_entries = 1000000
 # 覚える変換の内容の一記憶の上限文字数 50上限
