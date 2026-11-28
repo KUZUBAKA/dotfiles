@@ -1,6 +1,6 @@
 [conversion]
 # ライブ変換 オンオフ
-live_conversion = true
+live_conversion = false
 # 文字入力で変換確定
 commit_on_input = true
 # ペルソナの設定 20文字以内最大25文字
@@ -18,7 +18,7 @@ candidate_window = "conversion"
 
 [learning]
 # 学習を有効にするか (~/.local/share/karukan-im/learning.tsvに保存される)
-enabled = false
+enabled = true
 # 覚える数の上限 最大100000上限
 max_entries = 1000000
 # 覚える変換の内容の一記憶の上限文字数 50上限
